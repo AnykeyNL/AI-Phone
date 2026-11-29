@@ -8,13 +8,14 @@
 <section class="card">
   <h2>Phone ports</h2>
   <table class="list">
-    <thead><tr><th>On</th><th>Name</th><th>SIP username</th><th>SIP password</th><th>Status</th></tr></thead>
+    <thead><tr><th>On</th><th>Name</th><th>Dial to ring it</th><th>SIP username</th><th>SIP password</th><th>Status</th></tr></thead>
     <tbody>
     {% for l in s.lines %}
     {% set st = (status.lines|selectattr('id', 'equalto', l.id)|list or [{}])[0] %}
     <tr>
       <td><input type="checkbox" name="{{ l.id }}_enabled" {{ 'checked' if l.enabled }}></td>
       <td><input name="{{ l.id }}_label" value="{{ l.label }}"></td>
+      <td><input name="{{ l.id }}_number" value="{{ l.number or '#' ~ loop.index }}" size="4" class="mono"></td>
       <td><input name="{{ l.id }}_username" value="{{ l.username }}"></td>
       <td><input name="{{ l.id }}_password" value="{{ l.password }}" class="mono">
           <label class="check small"><input type="checkbox" name="{{ l.id }}_regen"> new random password</label></td>
@@ -41,15 +42,16 @@
 </section>
 <section class="card">
   <h2>Calling between phones</h2>
+  {% set ns = namespace(hash=false) %}{% for n, num, l in ports %}{% if '#' in num %}{% set ns.hash = true %}{% endif %}{% endfor %}
   {% if ports|length > 1 %}
-  <p>Lift the handset and dial <code>#</code> and the port number to ring another phone:</p>
+  <p>Lift the handset and dial the number of another phone port to ring it:</p>
   <table class="list">
     <thead><tr><th>Dial</th><th>Rings</th></tr></thead>
-    <tbody>{% for n, l in ports %}<tr><td><code>#{{ n }}</code></td><td>{{ l.label }}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for n, num, l in ports %}<tr><td><code>{{ num }}</code></td><td>{{ l.label }}</td></tr>{% endfor %}</tbody>
   </table>
-  <p class="help">Dial within the auto-dial delay. Dialling your own port gives a busy tone. A rotary dial has no <code>#</code> key, so this needs a phone with push buttons. In the ATA, set "Use # as Dial Key" to No and add <code>#x</code> to the Dial Plan (see the setup guide below), otherwise the ATA treats <code>#</code> as "send".</p>
+  <p class="help">Change the numbers under <em>Dial to ring it</em> above, for example to <code>1</code> and <code>2</code> (first move any AI profile that uses those numbers). Dial within the auto-dial delay. Dialling your own port gives a busy tone.{% if ns.hash %} A number with <code>#</code> needs a push-button phone, and in the ATA "Use # as Dial Key" set to No and <code>#x</code> in the Dial Plan (see the setup guide below).{% endif %}</p>
   {% else %}
-  <p class="help">Switch on a second phone port to call between phones: dial <code>#1</code>, <code>#2</code>, … to ring port 1, port 2, …</p>
+  <p class="help">Switch on a second phone port to call between phones: each port gets a number to dial (set under <em>Dial to ring it</em>).</p>
   {% endif %}
 </section>
 <section class="card">
@@ -73,7 +75,7 @@
     <li>For each port you use, open the <strong>FXS Port 1</strong> (or <strong>FXS Port 2</strong>) tab and fill in:</li>
   </ol>
   <div class="grid">
-  {% for n, l in ports %}
+  {% for n, num, l in ports %}
   <table class="kv copy">
     <caption>{{ l.label }}{% if s.lines|length > 1 %} → FXS Port {{ n }}{% endif %}</caption>
     <tr><th>Account Active</th><td>Yes</td></tr>
@@ -90,7 +92,7 @@
     <tr><th>Enable Line Echo Canceller (LEC)</th><td>Yes</td></tr>
     <tr><th>Impedance / SLIC Setting</th><td>European / CTR21 instead of 600 Ω</td></tr>
     <tr><th>Ring Frequency</th><td>25 Hz (Europe)</td></tr>
-    {% if ports|length > 1 %}
+    {% if ports|length > 1 and ns.hash %}
     <tr><th>Use # as Dial Key</th><td>No (so you can dial <code>#1</code>, <code>#2</code>)</td></tr>
     <tr><th>Dial Plan</th><td>add <code>| #x</code> before the closing <code>}</code>, e.g. <code>{ x+ | \+x+ | *x+ | *xx*x+ | #x }</code></td></tr>
     {% else %}

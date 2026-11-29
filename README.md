@@ -23,7 +23,7 @@ Everything is managed from a web interface: API keys, AI profiles and prompts, A
 - **The AI can hang up** after saying goodbye (an `end_call` tool).
 - **Outbound calls**: ring the phone now from the web interface, on a schedule (once, daily, chosen weekdays), or via a webhook (Home Assistant, cron, doorbell…). Choose between reading out a message or starting a conversation, with retries when nobody answers.
 - **Speed dial to real phones**: connect a SIP account (for example CheapConnect) and give mobile numbers a short number, so dialling `5` rings your mobile. The phone can only call these numbers, nothing else. These calls appear in the call log too, with duration and result.
-- **Calls between your phones**: with two phone ports (HT802), dial `#1` to ring port 1 and `#2` to ring port 2. These calls appear in the call log too.
+- **Calls between your phones**: with two phone ports (HT802), each port has a number to dial, `#1` and `#2` by default, or any number you choose such as `1` and `2`. These calls appear in the call log too.
 - **Incoming calls**: calls to your SIP number can ring the analogue phone (choose which port), or be refused. They are listed in the call log.
 - **Self-update** from the Settings page: check GitHub for a new version and install it with one click, or automatically every night.
 - **Call log with transcripts**, live while a call runs.
@@ -90,16 +90,14 @@ The *Phone & ATA* page shows the exact values for your installation. In short, o
 
 ## Calling between phones
 
-With two phones connected (an HT802 has two ports, or use two ATAs), lift the handset and dial `#` plus the port number: `#1` rings port 1, `#2` rings port 2. The number is the port's position on the *Phone & ATA* page, which also lists them. Dialling your own port gives a busy tone; a port that is switched off or not connected gives the congestion tone.
+With two phones connected (an HT802 has two ports, or use two ATAs), each phone port has a number: lift the handset and dial it to ring that phone. By default port 1 is `#1` and port 2 is `#2`. Change them on the *Phone & ATA* page under *Dial to ring it*, for example to `1` and `2`; a number already used by an AI profile, speed dial or the echo test is refused, so move those first. Dialling your own port gives a busy tone; a port that is switched off or not connected gives the congestion tone. Dial within the auto-dial delay, otherwise the default AI answers.
 
-The Grandstream treats `#` as "send the number now" by default, so on the **FXS Port** tab of each port set:
+Plain numbers such as `1` and `2` need no ATA change and work with a rotary dial. For numbers with `#`, the Grandstream needs two changes, because by default it treats `#` as "send the number now". On the **FXS Port** tab of each port set:
 
 | Field | Value |
 | --- | --- |
 | Use # as Dial Key | No |
 | Dial Plan | add `\| #x` before the closing `}`, e.g. `{ x+ \| \+x+ \| *x+ \| *xx*x+ \| #x }` |
-
-Dial within the auto-dial delay, otherwise the default AI answers. A rotary dial has no `#`, so this needs a phone with push buttons.
 
 ## Speed dial through a SIP account
 
