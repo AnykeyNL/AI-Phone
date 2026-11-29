@@ -105,6 +105,15 @@ class CallManager:
         "INVALIDARGS": ("failed", "invalid number"),
     }
 
+    INTERNAL_RESULTS = {
+        "BUSY": ("no-answer", "the other phone was busy"),
+        "NOANSWER": ("no-answer", "nobody answered"),
+        "CANCEL": ("no-answer", "you hung up before it was answered"),
+        "CONGESTION": ("failed", "the other phone could not be rung"),
+        "CHANUNAVAIL": ("failed", "the other phone (ATA port) is not connected"),
+        "": ("failed", "the other phone could not be rung"),
+    }
+
     def _line_id(self, line: str) -> str:
         for l in self.db.get("lines") or []:
             if l["username"] == line:
@@ -136,6 +145,19 @@ class CallManager:
         log.info("Incoming call on the SIP account from %s", label)
         return uid
 
+    def internal_call_started(self, to: str, line: str) -> str:
+        """A phone dialled #<port> to ring another phone port."""
+        lines = self.db.get("lines") or []
+        target = next(((i, l) for i, l in enumerate(lines, start=1)
+                       if l["username"] == to), None)
+        label = f"#{target[0]} → {target[1]['label']}" if target else to
+        uid = str(uuidlib.uuid4())
+        self.db.create_call(uid, "internal", line=self._line_id(line), profile=label,
+                            provider="internal", status="ringing")
+        self.notify()
+        log.info("Internal call from %s to %s", line, label)
+        return uid
+
     def speed_dial_answered(self, uid: str) -> None:
         c = self.db.call(uid)
         if c and c["status"] == "ringing":
@@ -165,7 +187,9 @@ class CallManager:
             elif not c.get("answered"):
                 fields["answered"] = now
         else:
-            results = self.INCOMING_RESULTS if incoming else self.DIAL_RESULTS
+            results = (self.INCOMING_RESULTS if incoming else
+                       self.INTERNAL_RESULTS if c["direction"] == "internal" else
+                       self.DIAL_RESULTS)
             status, reason = results.get(
                 dial_status, ("failed", f"call failed ({dial_status or 'unknown'})"))
             if cause and dial_status not in results:
@@ -173,7 +197,7 @@ class CallManager:
             fields.update(status=status, reason=reason)
         self.db.update_call(uid, **fields)
         self.notify()
-        log.info("Speed-dial call %s ended: %s", uid, fields.get("reason"))
+        log.info("Call %s (%s) ended: %s", uid, c["direction"], fields.get("reason"))
 
     def new_inbound(self, exten: str, line: str) -> str | None:
         """Called by the Asterisk dialplan (via CURL) when a phone dials ``exten``."""
