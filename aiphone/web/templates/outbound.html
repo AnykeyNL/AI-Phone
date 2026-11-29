@@ -18,12 +18,14 @@
   <p class="muted small">Times are in the server's time zone ({{ timezone }}, now {{ now }}).</p>
   {% if schedules %}
   <table class="list">
-    <thead><tr><th>Name</th><th>When</th><th>What</th><th>Next call</th><th></th></tr></thead>
+    <thead><tr><th>Name</th><th>When</th><th>Phone</th><th>What</th><th>Next call</th><th></th></tr></thead>
     <tbody>
     {% for s in schedules %}
     <tr>
       <td>{{ s.name }} {% if not s.enabled %}<span class="pill">off</span>{% endif %}</td>
       <td>{{ describe_schedule(s) }}</td>
+      {% set sl = (lines|selectattr('id', 'equalto', s.call.line)|list or [{}])[0] %}
+      <td>{{ sl.label or s.call.line }}{% if sl and not sl.enabled %} <span class="pill">off</span>{% endif %}</td>
       <td class="small">{{ s.call.mode }}: {{ s.call.text|truncate(60) }}</td>
       <td>{{ s.next_run|fmt_time if s.next_run else '—' }}</td>
       <td class="nowrap"><a href="/schedules/{{ s.id }}">edit</a>

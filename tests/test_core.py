@@ -266,3 +266,26 @@ def test_port_numbers_on_the_phone_page(tmp_path, monkeypatch):
     assert "rings phone port" in page and db.profile_by_extension("3")
     conf = asterisk.render_extensions(db.all_settings(), db.profiles(), 8080)
     assert "exten => 2,1,NoOp(Internal call to Phone port 2)" in conf
+
+
+def test_schedules_list_shows_the_phone(tmp_path, monkeypatch):
+    monkeypatch.setenv("AIPHONE_ASTERISK_DIR", str(tmp_path / "ast"))
+    from fastapi.testclient import TestClient
+    from aiphone.db import Database
+    from aiphone.manager import CallManager
+    from aiphone.scheduler import Scheduler
+    from aiphone.web.app import create_app, hash_password
+    db = Database(tmp_path / "t.db")
+    db.set("admin_password_hash", hash_password("password1"))
+    lines = db.get("lines")
+    lines[1]["label"] = "Bedroom"
+    db.set("lines", lines)
+    db.save_schedule(None, {"name": "Wake up", "enabled": True, "kind": "daily",
+                            "at_time": "07:00", "weekdays": "",
+                            "call": {"line": "line2", "mode": "message", "text": "Up!"}})
+    m = CallManager(db)
+    c = TestClient(create_app(db, m, Scheduler(db, m)))
+    c.post("/login", data={"password": "password1"})
+    page = c.get("/outbound").text
+    assert "<th>Phone</th>" in page
+    assert '<td>Bedroom <span class="pill">off</span></td>' in page  # port 2 is off
