@@ -207,14 +207,18 @@ def test_internal_calls_between_phone_ports(tmp_path):
     assert "Internal call to Kitchen" not in taken and "Internal call to Study" in taken
     # Port numbers follow the position on the page, not the enabled count.
     settings["lines"][0]["enabled"] = False
-    assert [n for n, _ in asterisk.internal_numbers(settings)] == [2]
+    assert [(n, num) for n, num, _ in asterisk.internal_numbers(settings)] == [(2, "#2")]
+    # A port can be given its own number, e.g. just 2.
+    settings["lines"][1]["number"] = "2"
+    phones = asterisk.render_extensions(settings, [], 8080)
+    assert "exten => 2,1,NoOp(Internal call to Study)" in phones and "exten => #2," not in phones
 
     db = Database(tmp_path / "t.db")
     db.set("lines", settings["lines"])
     m = CallManager(db)
     uid = m.internal_call_started("line2", "line1")
     c = db.call(uid)
-    assert c["direction"] == "internal" and c["profile"] == "#2 → Study"
+    assert c["direction"] == "internal" and c["profile"] == "2 → Study"
     assert c["line"] == "line1" and c["status"] == "ringing"
     m.speed_dial_answered(uid)
     m.speed_dial_ended(uid, "ANSWER", "12", "16", "line2")
@@ -223,3 +227,42 @@ def test_internal_calls_between_phone_ports(tmp_path):
     uid = m.internal_call_started("line2", "line1")
     m.speed_dial_ended(uid, "BUSY")
     assert db.call(uid)["reason"] == "the other phone was busy"
+
+
+def test_port_numbers_on_the_phone_page(tmp_path, monkeypatch):
+    monkeypatch.setenv("AIPHONE_ASTERISK_DIR", str(tmp_path / "ast"))
+    from fastapi.testclient import TestClient
+    from aiphone.db import Database
+    from aiphone.manager import CallManager
+    from aiphone.scheduler import Scheduler
+    from aiphone.web.app import create_app, hash_password
+    db = Database(tmp_path / "t.db")
+    db.set("admin_password_hash", hash_password("password1"))
+    m = CallManager(db)
+    c = TestClient(create_app(db, m, Scheduler(db, m)))
+    c.post("/login", data={"password": "password1"})
+    lines = db.get("lines")
+    form = {"echo_test_extension": "600", "default_extension": "100"}
+    for l in lines:
+        form.update({f"{l['id']}_enabled": "on", f"{l['id']}_label": l["label"],
+                     f"{l['id']}_username": l["username"], f"{l['id']}_password": l["password"]})
+    page = c.get("/phone").text
+    assert 'name="line2_number" value="#2"' in page and "Use # as Dial Key" in page
+    # 1 and 2 are the Claude and ChatGPT profiles: refused, the ports keep #1 and #2.
+    page = c.post("/phone", data={**form, "line1_number": "1", "line2_number": "2"}).text
+    assert "already used by AI profile" in page
+    assert [asterisk.port_number(i, l) for i, l in enumerate(db.get("lines"), 1)] == ["#1", "#2"]
+    for ext in ("1", "2"):  # move the profiles out of the way
+        p = db.profile_by_extension(ext)
+        db.save_profile(p["id"], p["name"], str(int(ext) + 2), p["provider"], True, p["config"])
+    c.post("/phone", data={**form, "line1_number": "1", "line2_number": "2"})
+    assert [l["number"] for l in db.get("lines")] == ["1", "2"]
+    page = c.get("/phone").text
+    assert "<code>2</code></td><td>Phone port 2" in page and "Use # as Dial Key</th><td>No" not in page
+    # Now a profile cannot take 2.
+    p = db.profile_by_extension("3")
+    page = c.post(f"/profiles/{p['id']}", data={"provider": p["provider"], "name": "x",
+                                               "extension": "2"}).text
+    assert "rings phone port" in page and db.profile_by_extension("3")
+    conf = asterisk.render_extensions(db.all_settings(), db.profiles(), 8080)
+    assert "exten => 2,1,NoOp(Internal call to Phone port 2)" in conf

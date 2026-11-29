@@ -65,14 +65,19 @@ def incoming_endpoints(settings: dict[str, Any]) -> list[str]:
             if l.get("enabled") and (which == "all" or l["id"] == which)]
 
 
-def internal_numbers(settings: dict[str, Any]) -> list[tuple[int, dict[str, Any]]]:
-    """(port number, line) of every enabled phone port: dial #<number> to ring it.
+def port_number(port: int, line: dict[str, Any]) -> str:
+    """The number a phone dials to ring this port: set on the Phone & ATA page,
+    ``#<port>`` (e.g. #2 for port 2) when none is set."""
+    return _clean_ext(line.get("number") or "") or f"#{port}"
 
-    The number is the port's position on the Phone & ATA page, so #2 stays
-    port 2 even when port 1 is switched off.
+
+def internal_numbers(settings: dict[str, Any]) -> list[tuple[int, str, dict[str, Any]]]:
+    """(port, number to dial, line) for every enabled phone port.
+
+    ``port`` is the position on the Phone & ATA page (FXS port 1, 2, ...).
     """
-    return [(i, l) for i, l in enumerate(settings.get("lines") or [], start=1)
-            if l.get("enabled")]
+    return [(i, port_number(i, l), l)
+            for i, l in enumerate(settings.get("lines") or [], start=1) if l.get("enabled")]
 
 
 PRIVATE_NETS = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
@@ -239,8 +244,7 @@ def render_extensions(settings: dict[str, Any], profiles: list[dict[str, Any]],
         ]
     base = f"http://127.0.0.1:{web_port}/internal"
     ring_timeout = int(settings.get("ring_timeout") or 40)
-    for number, line in internal_numbers(settings):
-        ext = f"#{number}"
+    for _port, ext, line in internal_numbers(settings):
         if ext in used:
             continue
         used.add(ext)

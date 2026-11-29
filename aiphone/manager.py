@@ -146,11 +146,11 @@ class CallManager:
         return uid
 
     def internal_call_started(self, to: str, line: str) -> str:
-        """A phone dialled #<port> to ring another phone port."""
+        """A phone dialled another phone port's number (e.g. 2 or #2)."""
         lines = self.db.get("lines") or []
-        target = next(((i, l) for i, l in enumerate(lines, start=1)
-                       if l["username"] == to), None)
-        label = f"#{target[0]} → {target[1]['label']}" if target else to
+        target = next((f"{asterisk.port_number(i, l)} → {l['label']}"
+                       for i, l in enumerate(lines, start=1) if l["username"] == to), None)
+        label = target or to
         uid = str(uuidlib.uuid4())
         self.db.create_call(uid, "internal", line=self._line_id(line), profile=label,
                             provider="internal", status="ringing")

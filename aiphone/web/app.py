@@ -261,10 +261,16 @@ def create_app(db, manager, scheduler) -> FastAPI:
         return render(request, "profiles.html", profiles=db.profiles(), providers=PROVIDERS,
                       default_extension=db.get("default_extension"))
 
+    def port_numbers() -> dict[str, str]:
+        """Numbers that ring a phone port, e.g. {'2': "phone port 'Study'"}."""
+        return {asterisk.port_number(i, l): f"phone port '{l['label']}'"
+                for i, l in enumerate(db.get("lines") or [], start=1)}
+
     def free_extension(start: str) -> str:
         """The first unused number after ``start``, for a copied profile."""
         taken = {p["extension"] for p in db.profiles()}
         taken |= {d["digits"] for d in db.get("speed_dials") or []}
+        taken |= set(port_numbers())
         taken.add(str(db.get("echo_test_extension")))
         n = int(start) + 1 if start.isdigit() else 1
         while str(n) in taken:
@@ -330,6 +336,10 @@ def create_app(db, manager, scheduler) -> FastAPI:
         if ext == str(db.get("echo_test_extension")):
             flash(request, f"Extension {ext} is the echo test number.", "error")
             return RedirectResponse(f"/profiles/{pid}?provider={provider}", 303)
+        if ext in port_numbers():
+            flash(request, f"Number {ext} rings {port_numbers()[ext]} (Phone & ATA page).",
+                  "error")
+            return RedirectResponse(f"/profiles/{pid}?provider={provider}", 303)
         config = {f["key"]: parse_field(f, form) for f in provider_fields(provider)}
         new_id = db.save_profile(None if pid == "new" else int(pid), name, ext, provider,
                                  form_bool(form, "enabled"), config)
@@ -376,6 +386,24 @@ def create_app(db, manager, scheduler) -> FastAPI:
         if len({l["username"] for l in lines}) != len(lines):
             flash(request, "Each phone port needs a different SIP username.", "error")
             return RedirectResponse("/phone", 303)
+        # The number that rings each port must not be used by anything else.
+        taken = {p["extension"]: f"AI profile '{p['name']}'" for p in db.profiles()}
+        taken.update({d["digits"]: f"speed dial '{d.get('name') or d['digits']}'"
+                      for d in db.get("speed_dials") or []})
+        echo = asterisk._clean_ext(form.get("echo_test_extension",
+                                            db.get("echo_test_extension")) or "")
+        taken[echo] = "the echo test"
+        for port, line in enumerate(lines, start=1):
+            if f"{line['id']}_number" not in form:
+                continue
+            number = asterisk._clean_ext(form.get(f"{line['id']}_number") or "") or f"#{port}"
+            if number in taken:
+                flash(request, f"Number {number} for '{line['label']}' is already used by "
+                      f"{taken[number]}; the port keeps {asterisk.port_number(port, line)}.",
+                      "error")
+            else:
+                line["number"] = number
+            taken[asterisk.port_number(port, line)] = f"phone port '{line['label']}'"
         db.set("lines", lines)
         for key in ("sip_port", "rtp_start", "rtp_end", "autodial_delay", "ring_timeout"):
             try:
@@ -431,6 +459,7 @@ def create_app(db, manager, scheduler) -> FastAPI:
 
         taken = {p["extension"]: f"AI profile '{p['name']}'" for p in db.profiles()}
         taken[str(db.get("echo_test_extension"))] = "the echo test"
+        taken.update(port_numbers())
         dials, seen = [], set()
         for i, digits in enumerate(form.getlist("sd_digits")):
             digits = asterisk._clean_ext(digits)
