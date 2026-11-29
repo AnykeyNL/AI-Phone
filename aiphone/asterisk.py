@@ -65,6 +65,16 @@ def incoming_endpoints(settings: dict[str, Any]) -> list[str]:
             if l.get("enabled") and (which == "all" or l["id"] == which)]
 
 
+def internal_numbers(settings: dict[str, Any]) -> list[tuple[int, dict[str, Any]]]:
+    """(port number, line) of every enabled phone port: dial #<number> to ring it.
+
+    The number is the port's position on the Phone & ATA page, so #2 stays
+    port 2 even when port 1 is switched off.
+    """
+    return [(i, l) for i, l in enumerate(settings.get("lines") or [], start=1)
+            if l.get("enabled")]
+
+
 PRIVATE_NETS = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
 
 
@@ -228,6 +238,33 @@ def render_extensions(settings: dict[str, Any], profiles: list[dict[str, Any]],
             " same => n,Hangup()",
         ]
     base = f"http://127.0.0.1:{web_port}/internal"
+    ring_timeout = int(settings.get("ring_timeout") or 40)
+    for number, line in internal_numbers(settings):
+        ext = f"#{number}"
+        if ext in used:
+            continue
+        used.add(ext)
+        name = _clean(line["username"])
+        label = re.sub(r"[^A-Za-z0-9 _\-()]", "", line.get("label") or name)
+        out += [
+            f"exten => {ext},1,NoOp(Internal call to {label})",
+            # Calling your own port gives the busy tone.
+            f' same => n,GotoIf($["${{CHANNEL(endpoint)}}" = "{name}"]?busy)',
+            f" same => n,Set(AIPHONE_DIAL=${{CURL({base}/internal-call/start?to={name}"
+            "&line=${URIENCODE(${CHANNEL(endpoint)})})})",
+            " same => n,Set(CHANNEL(hangup_handler_push)=aiphone-dial-end,s,1(${AIPHONE_DIAL}))",
+            f" same => n,Dial(PJSIP/{name},{ring_timeout},U(aiphone-dial-answered^${{AIPHONE_DIAL}}))",
+            ' same => n,GotoIf($["${DIALSTATUS}" = "BUSY"]?busy)',
+            ' same => n,GotoIf($["${DIALSTATUS}" = "ANSWER" | "${DIALSTATUS}" = "CANCEL"]?done)',
+            " same => n,Answer()",
+            " same => n,Playtones(congestion)",
+            " same => n,Wait(4)",
+            " same => n(done),Hangup()",
+            " same => n(busy),Answer()",
+            " same => n,Playtones(busy)",
+            " same => n,Wait(6)",
+            " same => n,Hangup()",
+        ]
     if trunk_active(settings):
         timeout = int((settings.get("trunk") or {}).get("dial_timeout") or 60)
         for sd in settings.get("speed_dials") or []:
@@ -277,7 +314,6 @@ def render_extensions(settings: dict[str, Any], profiles: list[dict[str, Any]],
         "",
     ]
     ring = incoming_endpoints(settings)
-    ring_timeout = int(settings.get("ring_timeout") or 40)
     out += ["[aiphone-trunk-in]"]
     if ring:
         dial = "&".join(f"PJSIP/{e}" for e in ring)

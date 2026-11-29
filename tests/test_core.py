@@ -185,3 +185,41 @@ def test_copy_profile(tmp_path, monkeypatch):
     assert "A copy of" in page and 'action="/profiles/new"' in page
     assert len(db.profiles()) == 3  # nothing is created until Save
     assert f"/profiles/new?copy={src['id']}" in c.get("/profiles").text
+
+
+def test_internal_calls_between_phone_ports(tmp_path):
+    from aiphone.db import Database
+    from aiphone.manager import CallManager
+    settings = {"ring_timeout": 30, "lines": [
+        {"id": "line1", "label": "Kitchen", "username": "line1", "enabled": True},
+        {"id": "line2", "label": "Study", "username": "line2", "enabled": True},
+        {"id": "line3", "label": "Off", "username": "line3", "enabled": False}]}
+    ext = asterisk.render_extensions(settings, [], 8080)
+    phones = ext.split("[aiphone-phones]")[1].split("[aiphone-outbound]")[0]
+    assert "exten => #1,1,NoOp(Internal call to Kitchen)" in phones
+    assert "exten => #2,1," in phones and "#3" not in phones
+    assert "Dial(PJSIP/line2,30,U(aiphone-dial-answered^${AIPHONE_DIAL}))" in phones
+    assert '"${CHANNEL(endpoint)}" = "line1"]?busy' in phones
+    assert "/internal/internal-call/start?to=line2" in phones
+    # A profile already using #1 keeps it.
+    taken = asterisk.render_extensions(
+        settings, [{"name": "AI", "extension": "#1", "enabled": True}], 8080)
+    assert "Internal call to Kitchen" not in taken and "Internal call to Study" in taken
+    # Port numbers follow the position on the page, not the enabled count.
+    settings["lines"][0]["enabled"] = False
+    assert [n for n, _ in asterisk.internal_numbers(settings)] == [2]
+
+    db = Database(tmp_path / "t.db")
+    db.set("lines", settings["lines"])
+    m = CallManager(db)
+    uid = m.internal_call_started("line2", "line1")
+    c = db.call(uid)
+    assert c["direction"] == "internal" and c["profile"] == "#2 → Study"
+    assert c["line"] == "line1" and c["status"] == "ringing"
+    m.speed_dial_answered(uid)
+    m.speed_dial_ended(uid, "ANSWER", "12", "16", "line2")
+    c = db.call(uid)
+    assert c["status"] == "completed" and c["line"] == "line1"
+    uid = m.internal_call_started("line2", "line1")
+    m.speed_dial_ended(uid, "BUSY")
+    assert db.call(uid)["reason"] == "the other phone was busy"

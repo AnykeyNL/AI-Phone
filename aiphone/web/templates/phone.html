@@ -40,6 +40,19 @@
   </div>
 </section>
 <section class="card">
+  <h2>Calling between phones</h2>
+  {% if ports|length > 1 %}
+  <p>Lift the handset and dial <code>#</code> and the port number to ring another phone:</p>
+  <table class="list">
+    <thead><tr><th>Dial</th><th>Rings</th></tr></thead>
+    <tbody>{% for n, l in ports %}<tr><td><code>#{{ n }}</code></td><td>{{ l.label }}</td></tr>{% endfor %}</tbody>
+  </table>
+  <p class="help">Dial within the auto-dial delay. Dialling your own port gives a busy tone. A rotary dial has no <code>#</code> key, so this needs a phone with push buttons. In the ATA, set "Use # as Dial Key" to No and add <code>#x</code> to the Dial Plan (see the setup guide below), otherwise the ATA treats <code>#</code> as "send".</p>
+  {% else %}
+  <p class="help">Switch on a second phone port to call between phones: dial <code>#1</code>, <code>#2</code>, … to ring port 1, port 2, …</p>
+  {% endif %}
+</section>
+<section class="card">
   <h2>Network</h2>
   <div class="row">
     <label>Server IP address <input name="server_ip" value="{{ s.server_ip }}" placeholder="{{ server_ip }} (detected)"></label>
@@ -60,9 +73,9 @@
     <li>For each port you use, open the <strong>FXS Port 1</strong> (or <strong>FXS Port 2</strong>) tab and fill in:</li>
   </ol>
   <div class="grid">
-  {% for l in s.lines if l.enabled %}
+  {% for n, l in ports %}
   <table class="kv copy">
-    <caption>{{ l.label }}{% if s.lines|length > 1 %} → FXS Port {{ loop.index }}{% endif %}</caption>
+    <caption>{{ l.label }}{% if s.lines|length > 1 %} → FXS Port {{ n }}{% endif %}</caption>
     <tr><th>Account Active</th><td>Yes</td></tr>
     <tr><th>Primary SIP Server</th><td><code>{{ s.server_ip or server_ip }}{% if s.sip_port != 5060 %}:{{ s.sip_port }}{% endif %}</code></td></tr>
     <tr><th>SIP User ID</th><td><code>{{ l.username }}</code></td></tr>
@@ -77,7 +90,12 @@
     <tr><th>Enable Line Echo Canceller (LEC)</th><td>Yes</td></tr>
     <tr><th>Impedance / SLIC Setting</th><td>European / CTR21 instead of 600 Ω</td></tr>
     <tr><th>Ring Frequency</th><td>25 Hz (Europe)</td></tr>
+    {% if ports|length > 1 %}
+    <tr><th>Use # as Dial Key</th><td>No (so you can dial <code>#1</code>, <code>#2</code>)</td></tr>
+    <tr><th>Dial Plan</th><td>add <code>| #x</code> before the closing <code>}</code>, e.g. <code>{ x+ | \+x+ | *x+ | *xx*x+ | #x }</code></td></tr>
+    {% else %}
     <tr><th>Use # as Dial Key</th><td>Yes</td></tr>
+    {% endif %}
     <tr><th>No Key Entry Timeout</th><td>3</td></tr>
   </table>
   {% endfor %}

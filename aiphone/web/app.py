@@ -354,7 +354,8 @@ def create_app(db, manager, scheduler) -> FastAPI:
         settings = db.all_settings()
         return render(request, "phone.html", s=settings,
                       server_ip=settings.get("server_ip") or detect_ip(),
-                      status=await status_data(), profiles=db.profiles())
+                      status=await status_data(), profiles=db.profiles(),
+                      ports=asterisk.internal_numbers(settings))
 
     @app.post("/phone")
     async def phone_save(request: Request):
@@ -811,6 +812,11 @@ def create_app(db, manager, scheduler) -> FastAPI:
         if id:
             manager.speed_dial_ended(id, status, answered, cause, peer)
         return "ok"
+
+    @app.get("/internal/internal-call/start", response_class=PlainTextResponse)
+    async def internal_internal_call_start(request: Request, to: str = "", line: str = ""):
+        local_only(request)
+        return manager.internal_call_started(to, line)
 
     @app.get("/internal/incoming/start", response_class=PlainTextResponse)
     async def internal_incoming_start(request: Request):
