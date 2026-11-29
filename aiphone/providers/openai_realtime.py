@@ -16,7 +16,7 @@ import json
 import httpx
 import websockets
 
-from .. import audio, localinfo
+from .. import audio, localinfo, phonetools
 from .base import END_CALL_DESCRIPTION, Provider
 
 REALTIME_URL = "wss://api.openai.com/v1/realtime?model={model}"
@@ -107,6 +107,8 @@ class OpenAIRealtimeProvider(Provider):
                 "parameters": {"type": "object", "required": ["query"], "properties": {
                     "query": {"type": "string", "description": "What to look up"}}},
             })
+        if self.schedules:
+            tools += [{"type": "function", **t} for t in phonetools.definitions(self.settings)]
         if tools:
             session["tools"] = tools
             session["tool_choice"] = "auto"
@@ -179,6 +181,15 @@ class OpenAIRealtimeProvider(Provider):
                 task = asyncio.create_task(self._web_search(ev.get("call_id"), query))
                 self._searches.add(task)
                 task.add_done_callback(self._searches.discard)
+            elif ev.get("name") in phonetools.NAMES:
+                try:
+                    args = json.loads(ev.get("arguments") or "{}")
+                except ValueError:
+                    args = {}
+                output = json.dumps(self.run_tool(ev["name"], args))
+                task = asyncio.create_task(self._tool_output(ev.get("call_id"), output))
+                self._searches.add(task)
+                task.add_done_callback(self._searches.discard)
             elif ev.get("name") == "end_call":
                 self._end_requested = True
                 await self._send({"type": "conversation.item.create", "item": {
@@ -230,6 +241,10 @@ class OpenAIRealtimeProvider(Provider):
         except Exception as exc:  # noqa: BLE001
             self.log.warning("Web search failed: %s", exc)
             output = f"The search failed ({exc}). Tell the caller you couldn't look it up."
+        await self._tool_output(call_id, output)
+
+    async def _tool_output(self, call_id: str, output: str) -> None:
+        """Give the model a function result and let it answer."""
         try:
             await self._send({"type": "conversation.item.create", "item": {
                 "type": "function_call_output", "call_id": call_id, "output": output}})

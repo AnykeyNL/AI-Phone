@@ -27,6 +27,10 @@ COMMON_FIELDS: list[dict[str, Any]] = [
      "default": True,
      "help": ("For live information such as the weather, news and opening hours. "
               "Searches cost a little extra per call; set your location on the Settings page.")},
+    {"key": "allow_schedules", "label": "Let the AI schedule calls", "type": "checkbox",
+     "default": True,
+     "help": ("Say \"wake me up tomorrow at seven\" and the AI creates a schedule, the same "
+              "as on the Outbound calls page. It can also list and cancel scheduled calls.")},
     {"key": "output_gain_db", "label": "Output volume (dB)", "type": "number", "default": 0,
      "step": 1, "help": "Raise or lower the AI's voice in the handset, e.g. -3 or 3."},
 ]

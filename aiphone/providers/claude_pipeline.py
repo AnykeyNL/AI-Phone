@@ -10,17 +10,19 @@ playback stops and the unfinished answer is cancelled.
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 
 import anthropic
 
-from .. import localinfo
+from .. import localinfo, phonetools
 from .base import END_CALL_DESCRIPTION, Provider
 from .speech import TTS, DeepgramSTT
 
 _SENTENCE_END = re.compile(r"([.!?]+[\"')\]]*)(\s+)")
 MAX_SEARCHES = 3       # web searches per answer
 MAX_CONTINUATIONS = 2  # resumed turns after stop_reason "pause_turn"
+MAX_TOOL_ROUNDS = 3    # schedule tool calls per answer
 
 
 def _block_dict(block) -> dict:
@@ -29,6 +31,19 @@ def _block_dict(block) -> dict:
     if hasattr(block, "to_dict"):
         return block.to_dict()
     return block.model_dump(exclude_none=True)
+
+
+def _history_blocks(blocks: list[dict]) -> list[dict]:
+    """An assistant turn with tool calls, slimmed for the conversation history:
+    web search blocks (large) are dropped, and with them the citations."""
+    out = []
+    for b in blocks:
+        if b.get("type") == "text" and b.get("text", "").strip():
+            out.append({"type": "text", "text": b["text"]})
+        elif b.get("type") == "tool_use":
+            out.append({"type": "tool_use", "id": b["id"], "name": b["name"],
+                        "input": b.get("input") or {}})
+    return out
 
 
 class ClaudePipelineProvider(Provider):
@@ -103,7 +118,8 @@ class ClaudePipelineProvider(Provider):
         if self._busy:
             self._interrupt()
         self.call.add_transcript("user", text)
-        if self.history and self.history[-1]["role"] == "user":
+        if (self.history and self.history[-1]["role"] == "user"
+                and isinstance(self.history[-1]["content"], str)):
             self.history[-1]["content"] += " " + text
         else:
             self.history.append({"role": "user", "content": text})
@@ -118,7 +134,8 @@ class ClaudePipelineProvider(Provider):
         self._spoken.clear()
         if heard:
             text = " ".join(heard) + " ..."
-            if self.history and self.history[-1]["role"] == "assistant":
+            if (self.history and self.history[-1]["role"] == "assistant"
+                    and isinstance(self.history[-1]["content"], str)):
                 self.history[-1]["content"] = text
             else:
                 self.history.append({"role": "assistant", "content": text})
@@ -166,6 +183,10 @@ class ClaudePipelineProvider(Provider):
         if c.get("allow_end_call", True):
             tools.append({"name": "end_call", "description": END_CALL_DESCRIPTION,
                           "input_schema": {"type": "object", "properties": {}}})
+        if self.schedules:
+            tools += [{"name": t["name"], "description": t["description"],
+                       "input_schema": t["parameters"]}
+                      for t in phonetools.definitions(self.settings)]
         if self.web_search:
             # The basic web search tool: it works on every Claude model and answers
             # faster than the dynamic-filtering version, which matters on the phone.
@@ -183,9 +204,11 @@ class ClaudePipelineProvider(Provider):
         worker = asyncio.create_task(self._speak_worker(queue))
         tools = self._tools()
         full, buf, end_call = "", "", False
+        round_text = ""  # what was said after the last tool call
         assistant_blocks: list = []  # continued turn after pause_turn
+        rounds = 0
         try:
-            for _ in range(1 + MAX_CONTINUATIONS):
+            for _ in range(1 + MAX_CONTINUATIONS + MAX_TOOL_ROUNDS):
                 messages = list(self.history)
                 if assistant_blocks:
                     messages.append({"role": "assistant", "content": assistant_blocks})
@@ -199,6 +222,7 @@ class ClaudePipelineProvider(Provider):
                         etype = getattr(event, "type", "")
                         if etype == "text":
                             full += event.text
+                            round_text += event.text
                             buf += event.text
                             buf = await self._flush_sentences(buf, queue)
                         elif (etype == "content_block_start" and getattr(
@@ -209,6 +233,8 @@ class ClaudePipelineProvider(Provider):
                             buf = ""
                             if full and not full.endswith(" "):
                                 full += " "
+                            if round_text and not round_text.endswith(" "):
+                                round_text += " "
                     final = await stream.get_final_message()
                 for b in final.content:
                     btype = getattr(b, "type", "")
@@ -218,10 +244,35 @@ class ClaudePipelineProvider(Provider):
                         query = (getattr(b, "input", None) or {}).get("query", "")
                         self.log.info("Web search: %s", query)
                         self.call.add_transcript("system", f"Searched the web: {query}")
-                if getattr(final, "stop_reason", None) != "pause_turn":
+                stop = getattr(final, "stop_reason", None)
+                if stop == "pause_turn":
+                    # A long server-side search loop paused; send it back to continue.
+                    assistant_blocks += [_block_dict(b) for b in final.content]
+                    continue
+                uses = [b for b in final.content if getattr(b, "type", "") == "tool_use"]
+                if (stop != "tool_use" or rounds >= MAX_TOOL_ROUNDS
+                        or not any(b.name in phonetools.NAMES for b in uses)):
                     break
-                # A long server-side search loop paused; send it back to continue.
-                assistant_blocks += [_block_dict(b) for b in final.content]
+                # Run the schedule tools and let Claude continue with the results.
+                rounds += 1
+                if buf.strip():  # speak "sure, one moment" now
+                    await queue.put(buf.strip())
+                buf = ""
+                results = []
+                for b in uses:
+                    out = (self.run_tool(b.name, dict(b.input or {}))
+                           if b.name in phonetools.NAMES else {"ok": True})
+                    results.append({"type": "tool_result", "tool_use_id": b.id,
+                                    "content": json.dumps(out)})
+                blocks = assistant_blocks + [_block_dict(b) for b in final.content]
+                assistant_blocks = []
+                # Straight into the history: the schedule exists now, even if the
+                # caller interrupts the rest of the answer.
+                self.history += [{"role": "assistant", "content": _history_blocks(blocks)},
+                                 {"role": "user", "content": results}]
+                round_text = ""
+                if full and not full.endswith(" "):
+                    full += " "
             if buf.strip():
                 await queue.put(buf.strip())
             await queue.put(None)
@@ -235,11 +286,15 @@ class ClaudePipelineProvider(Provider):
             self.call.add_transcript("system", f"Claude error: {exc}")
             return
         full = " ".join(full.split())
-        if full:
-            self.history.append({"role": "assistant", "content": full})
-            self.call.add_transcript("assistant", full)
+        said = " ".join(round_text.split())
+        if said:
+            self.history.append({"role": "assistant", "content": said})
         elif end_call:
             self.history.append({"role": "assistant", "content": "Goodbye."})
+        elif self.history and self.history[-1]["role"] == "user" and rounds:
+            self.history.append({"role": "assistant", "content": "Done."})
+        if full:
+            self.call.add_transcript("assistant", full)
         if end_call:
             self.call.add_transcript("system", "AI ended the call")
             await self.call.wait_playback_done()
