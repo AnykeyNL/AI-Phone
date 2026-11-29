@@ -20,6 +20,7 @@ Everything is managed from a web interface: API keys, AI profiles and prompts, A
   - **Echo test**: plays your voice back, to test the phone line without any API key.
 - **Profiles = phone numbers.** Each profile has its own number, model, voice, prompt and greeting. Lift the handset and wait for the default AI, or dial `1` for Claude, `2` for ChatGPT, and so on (works with a rotary dial).
 - **Live information**: the AI knows the date, time and where the phone is, and can search the web for the weather, news, opening hours and so on (Claude uses Anthropic's built-in web search; ChatGPT profiles look things up through OpenAI's web search).
+- **Schedule calls by talking**: say "wake me up tomorrow at seven" or "call me every weekday at 7:30 with the weather", and the AI creates the schedule. It can also tell you which calls are planned and cancel them.
 - **The AI can hang up** after saying goodbye (an `end_call` tool).
 - **Outbound calls**: ring the phone now from the web interface, on a schedule (once, daily, chosen weekdays), or via a webhook (Home Assistant, cron, doorbell…). Choose between reading out a message or starting a conversation, with retries when nobody answers.
 - **Speed dial to real phones**: connect a SIP account (for example CheapConnect) and give mobile numbers a short number, so dialling `5` rings your mobile. The phone can only call these numbers, nothing else. These calls appear in the call log too, with duration and result.
@@ -125,6 +126,12 @@ With *Let the AI search the web* ticked on a profile (the default), the AI looks
 - **ChatGPT profiles**: the Realtime model can't search by itself, so AI-Phone gives it a `web_search` function and answers it with a fast OpenAI model that has web search (*Web search model*, default `gpt-4.1-mini`), billed on your OpenAI account.
 
 Untick the option on a profile to turn web search off for it.
+
+## Wake-up calls by phone
+
+Ask any Claude or ChatGPT profile to plan a call for you: "wake me up tomorrow at 6:45", "call me every Monday and Thursday at 7 to remind me to take out the bins", "what calls do I have planned?", "cancel the wake-up call". The AI creates the same schedule you would make on the *Outbound calls* page. It rings the phone you are calling from unless you name another one, uses the same AI profile, and tries twice more, five minutes apart, if you don't answer. During a wake-up call you can say "call me again in ten minutes" to snooze.
+
+Schedules made by phone show up on the *Outbound calls* page, where you can change or delete them. Untick *Let the AI schedule calls* on a profile to turn this off for it.
 
 ## Outbound calls and webhooks
 

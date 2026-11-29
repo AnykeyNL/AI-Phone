@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from .. import localinfo
+from .. import localinfo, phonetools
 
 if TYPE_CHECKING:
     from ..call import CallSession
@@ -33,11 +33,22 @@ class Provider:
     def web_search(self) -> bool:
         return bool(self.config.get("allow_web_search", True))
 
+    @property
+    def schedules(self) -> bool:
+        return phonetools.enabled(self.config)
+
+    def run_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
+        """Run one of the schedule tools (phonetools) for this call."""
+        self.log.info("Tool %s %s", name, args)
+        return phonetools.run(self.call, name, args)
+
     def instructions(self) -> str:
         """System prompt, extended with the date, the location, web search and
         outbound-call context."""
         text = (self.config.get("instructions") or "").strip()
         text += "\n\n" + localinfo.prompt_context(self.settings, self.web_search)
+        if self.schedules:
+            text += "\n\n" + phonetools.PROMPT
         req = self.call.info.request
         if req:
             if req.get("mode") == "message":

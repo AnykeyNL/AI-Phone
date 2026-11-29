@@ -126,6 +126,7 @@ def test_claude_web_search_speaks_filler_and_resumes_pause_turn():
 def test_claude_without_web_search():
     call = FakeCall("claude_pipeline")
     call.config["allow_web_search"] = False
+    call.config["allow_schedules"] = False
     names = [t["name"] for t in ClaudePipelineProvider(call)._tools()]
     assert names == ["end_call"]
 
@@ -134,7 +135,8 @@ def test_openai_realtime_web_search_function():
     call = FakeCall("openai_realtime")
     p = OpenAIRealtimeProvider(call)
     tools = [t["name"] for t in p._session_config("gpt-realtime")["tools"]]
-    assert tools == ["end_call", "web_search"]
+    assert tools == ["end_call", "web_search", "schedule_call", "list_scheduled_calls",
+                     "cancel_scheduled_call"]
 
     sent, queries = [], []
 
