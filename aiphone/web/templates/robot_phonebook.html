@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Phonebook{% endblock %}
+{% block content %}
+<h1>Robot Dial phonebook</h1>
+<p>The people Robot Dial may call. People on the do-not-call list are never called, also not when you choose them for a run.</p>
+<section class="card">
+  {% if contacts %}
+  <table class="list">
+    <thead><tr><th>Name</th><th>Number</th><th>Company</th><th>Notes</th><th></th></tr></thead>
+    <tbody>
+    {% for c in contacts %}
+    <tr>
+      <td>{{ c.name }} {% if c.do_not_call %}<span class="pill bad">do not call</span>{% endif %}</td>
+      <td class="nowrap">{{ c.number }}</td>
+      <td>{{ c.company }}</td>
+      <td class="small">{{ c.notes|truncate(60) }}</td>
+      <td><a href="/robot/phonebook/{{ c.id }}">edit</a></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">The phonebook is empty.</p>{% endif %}
+  <div class="actions"><a class="button" href="/robot/phonebook/new">Add a contact</a> <a href="/robot">Back to Robot Dial</a></div>
+</section>
+<section class="card">
+  <h2>Import</h2>
+  <form method="post" action="/robot/phonebook/import" enctype="multipart/form-data">
+    <label>Paste one contact per line: name, number, company, notes (company and notes are optional)
+      <textarea name="csv" rows="5" placeholder="Jan Jansen, 0612345678, Bakkerij Jansen, prefers mornings&#10;Piet de Vries, +31201234567"></textarea></label>
+    <label>Or upload a CSV file <input type="file" name="file" accept=".csv,text/csv,text/plain"></label>
+    <p class="help">Commas, semicolons and tabs all work, and a header line starting with "name" is skipped. Numbers already in the phonebook are skipped.</p>
+    <button>Import</button>
+  </form>
+</section>
+{% endblock %}

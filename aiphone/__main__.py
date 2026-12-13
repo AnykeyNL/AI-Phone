@@ -53,13 +53,16 @@ async def serve(db: Database, host: str, port: int) -> None:
     await manager.start()
     scheduler = Scheduler(db, manager)
     scheduler.start()
+    from .robotdial import RobotDialer
+    dialer = RobotDialer(db, manager)
+    dialer.start()
     from .updater import auto_update_loop
     asyncio.create_task(auto_update_loop(db, manager))
     try:
         asterisk.write_configs(db)
     except OSError as exc:
         logging.warning("Could not write Asterisk configuration: %s", exc)
-    app = create_app(db, manager, scheduler)
+    app = create_app(db, manager, scheduler, dialer)
     config = uvicorn.Config(app, host=host, port=port, log_level="warning",
                             proxy_headers=False)
     server = uvicorn.Server(config)

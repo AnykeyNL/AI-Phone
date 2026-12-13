@@ -15,7 +15,7 @@ import re
 
 import anthropic
 
-from .. import localinfo, phonetools
+from .. import localinfo
 from .base import END_CALL_DESCRIPTION, Provider
 from .speech import TTS, DeepgramSTT
 
@@ -183,10 +183,9 @@ class ClaudePipelineProvider(Provider):
         if c.get("allow_end_call", True):
             tools.append({"name": "end_call", "description": END_CALL_DESCRIPTION,
                           "input_schema": {"type": "object", "properties": {}}})
-        if self.schedules:
-            tools += [{"name": t["name"], "description": t["description"],
-                       "input_schema": t["parameters"]}
-                      for t in phonetools.definitions(self.settings)]
+        tools += [{"name": t["name"], "description": t["description"],
+                   "input_schema": t["parameters"]}
+                  for t in self.tool_definitions()]
         if self.web_search:
             # The basic web search tool: it works on every Claude model and answers
             # faster than the dynamic-filtering version, which matters on the phone.
@@ -251,9 +250,9 @@ class ClaudePipelineProvider(Provider):
                     continue
                 uses = [b for b in final.content if getattr(b, "type", "") == "tool_use"]
                 if (stop != "tool_use" or rounds >= MAX_TOOL_ROUNDS
-                        or not any(b.name in phonetools.NAMES for b in uses)):
+                        or not any(self.is_local_tool(b.name) for b in uses)):
                     break
-                # Run the schedule tools and let Claude continue with the results.
+                # Run the schedule / mission tools and let Claude continue.
                 rounds += 1
                 if buf.strip():  # speak "sure, one moment" now
                     await queue.put(buf.strip())
@@ -261,7 +260,7 @@ class ClaudePipelineProvider(Provider):
                 results = []
                 for b in uses:
                     out = (self.run_tool(b.name, dict(b.input or {}))
-                           if b.name in phonetools.NAMES else {"ok": True})
+                           if self.is_local_tool(b.name) else {"ok": True})
                     results.append({"type": "tool_result", "tool_use_id": b.id,
                                     "content": json.dumps(out)})
                 blocks = assistant_blocks + [_block_dict(b) for b in final.content]

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Start calling{% endblock %}
+{% block content %}
+<h1>Start calling</h1>
+{% if not trunk_ok %}<div class="flash error">The SIP account is not set up yet (<a href="/speeddial">Speed dial</a> page). You can start a run now, but no calls go out until it is.</div>{% endif %}
+{% if not missions %}<p>First <a href="/robot/missions/new">add a mission</a>.</p>
+{% elif not contacts %}<p>First <a href="/robot/phonebook">add people to the phonebook</a>.</p>
+{% else %}
+<form method="post" action="/robot/runs" class="card">
+  <div class="row">
+    <label>Mission <select name="mission_id">{% for m in missions %}<option value="{{ m.id }}" {{ 'selected' if m.id == chosen }}>{{ m.name }}</option>{% endfor %}</select></label>
+    <label>Name of this run <input name="name" placeholder="optional, e.g. Appointments week 51"></label>
+  </div>
+  <h2>Who to call</h2>
+  <table class="list">
+    <thead><tr><th><input type="checkbox" onclick="checkAll(this, 'contact_ids')" title="all"></th><th>Name</th><th>Number</th><th>Company</th></tr></thead>
+    <tbody>
+    {% for c in contacts %}
+    <tr>
+      <td><input type="checkbox" name="contact_ids" value="{{ c.id }}" {{ 'disabled' if c.do_not_call }}></td>
+      <td>{{ c.name }} {% if c.do_not_call %}<span class="pill bad">do not call</span>{% endif %}</td>
+      <td>{{ c.number }}</td>
+      <td>{{ c.company }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="help" style="margin-top:.6rem">Calls go out one at a time, {{ hours }}, at most {{ rules.max_per_hour }} per hour, with {{ rules.pause_seconds }} s between calls. Who doesn't answer is tried up to {{ rules.max_attempts }} times, {{ rules.retry_minutes }} minutes apart. Change this under <a href="/robot">Calling rules</a>.</p>
+  <label class="check"><input type="checkbox" name="consent" required> The people I chose expect this call or have given permission to be called</label>
+  <div class="actions"><button>Start calling</button> <a href="/robot">Back</a></div>
+</form>
+{% endif %}
+{% endblock %}

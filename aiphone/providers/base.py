@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from .. import localinfo, phonetools
+from .. import localinfo, phonetools, robotdial
 
 if TYPE_CHECKING:
     from ..call import CallSession
@@ -37,14 +37,41 @@ class Provider:
     def schedules(self) -> bool:
         return phonetools.enabled(self.config)
 
+    @property
+    def mission(self) -> bool:
+        """A Robot Dial call: the AI calls someone to achieve a mission."""
+        req = self.call.info.request or {}
+        return req.get("mode") == "mission" and bool(req.get("robot"))
+
+    def tool_definitions(self) -> list[dict[str, Any]]:
+        """Tools that AI-Phone runs itself: [{name, description, parameters}]."""
+        tools: list[dict[str, Any]] = []
+        if self.schedules and not self.mission:
+            tools += phonetools.definitions(self.settings)
+        if self.mission:
+            tools += robotdial.tool_definitions()
+        return tools
+
+    def is_local_tool(self, name: str) -> bool:
+        return name in phonetools.NAMES or name in robotdial.TOOL_NAMES
+
     def run_tool(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
-        """Run one of the schedule tools (phonetools) for this call."""
+        """Run one of the schedule or mission tools for this call."""
         self.log.info("Tool %s %s", name, args)
+        if name in robotdial.TOOL_NAMES:
+            if not self.mission:
+                return {"error": f"{name} is only available on Robot Dial calls"}
+            return robotdial.run_tool(self.call, name, args)
+        if self.mission:
+            return {"error": f"{name} is not available on this call"}
         return phonetools.run(self.call, name, args)
 
     def instructions(self) -> str:
         """System prompt, extended with the date, the location, web search and
         outbound-call context."""
+        if self.mission:
+            text = (self.call.info.request.get("instructions") or "").strip()
+            return text + "\n\n" + localinfo.prompt_context(self.settings, self.web_search)
         text = (self.config.get("instructions") or "").strip()
         text += "\n\n" + localinfo.prompt_context(self.settings, self.web_search)
         if self.schedules:

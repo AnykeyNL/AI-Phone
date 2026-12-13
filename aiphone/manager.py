@@ -26,6 +26,16 @@ _ORIGINATE_REASONS = {
 }
 
 
+def apply_request_config(profile: dict[str, Any], request: dict[str, Any] | None
+                         ) -> dict[str, Any]:
+    """The profile with the settings an outbound request overrides (Robot Dial
+    missions choose their own model, language and voice)."""
+    over = (request or {}).get("config") or {}
+    if not over:
+        return profile
+    return {**profile, "config": {**profile["config"], **over}}
+
+
 class CallManager:
     def __init__(self, db):
         self.db = db
@@ -232,7 +242,9 @@ class CallManager:
             return
         info = entry[0]
         # Reload the profile so edits made while ringing take effect.
-        info.profile = self.db.profile(info.profile["id"]) or info.profile
+        fresh = self.db.profile(info.profile["id"])
+        if fresh:
+            info.profile = apply_request_config(fresh, info.request)
         session = CallSession(self, info, reader, writer)
         self.sessions[uid] = session
         try:
@@ -245,13 +257,30 @@ class CallManager:
 
     # -------------------------------------------------------------- outbound
     async def originate(self, request: dict[str, Any]) -> str:
-        """Ring a phone. ``request`` keys: line, profile_id, mode ('message' or
-        'conversation'), text, allow_reply, retries, retry_delay, source."""
+        """Ring a phone, or call an outside number. ``request`` keys: line,
+        profile_id, mode ('message', 'conversation' or 'mission'), text,
+        allow_reply, retries, retry_delay, source.
+
+        With ``number`` the call goes out through the SIP account instead of
+        ringing a phone port (Robot Dial); ``instructions`` and ``config`` then
+        replace the profile's prompt and override some of its settings."""
         settings = self.db.all_settings()
-        lines = {l["id"]: l for l in settings["lines"]}
-        line = lines.get(request.get("line") or "line1")
-        if not line or not line.get("enabled"):
-            raise ValueError(f"Line {request.get('line')!r} is not enabled")
+        number = asterisk.clean_number(request.get("number") or "")
+        if number:
+            if len(number) < 3:
+                raise ValueError("Invalid phone number")
+            if not asterisk.trunk_active(settings):
+                raise ValueError("The SIP account is not set up (Speed dial page)")
+            line = {"id": "sip", "username": ""}
+            channel = f"PJSIP/{number}@trunk"
+            direction = "robot-dial"
+        else:
+            lines = {l["id"]: l for l in settings["lines"]}
+            line = lines.get(request.get("line") or "line1")
+            if not line or not line.get("enabled"):
+                raise ValueError(f"Line {request.get('line')!r} is not enabled")
+            channel = f"PJSIP/{asterisk._clean(line['username'])}"
+            direction = "outbound"
         profile_id = request.get("profile_id")
         profile = self.db.profile(int(profile_id)) if profile_id else None
         if profile is None:
@@ -261,25 +290,31 @@ class CallManager:
             if not profiles:
                 raise ValueError("No enabled AI profile")
             profile = profiles[0]
+        if number and profile["provider"] == "echo":
+            raise ValueError("Choose an AI profile with ChatGPT or Claude, not the echo test")
+        profile = apply_request_config(profile, request)
         uid = str(uuidlib.uuid4())
         info = CallInfo(uuid=uid, direction="outbound", profile=profile,
                         line=line["id"], request=request)
         self.pending[uid] = (info, time.time())
         self._outbound_requests[uid] = request
-        self.db.create_call(uid, "outbound", line=line["id"], profile_id=profile["id"],
-                            profile=profile["name"], provider=profile["provider"],
-                            status="ringing", request=request)
+        self.db.create_call(uid, direction, line=line["id"], profile_id=profile["id"],
+                            profile=request.get("label") or profile["name"],
+                            provider=profile["provider"], status="ringing", request=request)
         self.notify()
         name = (settings.get("outbound_caller_name") or "AI Phone").replace('"', "")
-        number = settings.get("outbound_caller_number") or "999"
-        ring_timeout = int(settings.get("ring_timeout") or 40)
+        if number:
+            caller = asterisk._clean((settings.get("trunk") or {}).get("username") or "")
+        else:
+            caller = settings.get("outbound_caller_number") or "999"
+        ring_timeout = int(request.get("ring_seconds") or settings.get("ring_timeout") or 40)
         try:
             ami = await self.ami()
             resp = await ami.action(
                 "Originate", _action_id=f"orig-{uid}",
-                Channel=f"PJSIP/{asterisk._clean(line['username'])}",
+                Channel=channel,
                 Context="aiphone-outbound", Exten="s", Priority="1",
-                Timeout=str(ring_timeout * 1000), CallerID=f'"{name}" <{number}>',
+                Timeout=str(ring_timeout * 1000), CallerID=f'"{name}" <{caller}>',
                 Variable=f"AIPHONE_UUID={uid}", Async="true")
         except Exception as exc:  # noqa: BLE001
             self.pending.pop(uid, None)
@@ -290,7 +325,7 @@ class CallManager:
             self.db.update_call(uid, status="failed", reason=resp.get("Message", "originate failed"),
                                 ended=time.time())
             raise RuntimeError(resp.get("Message", "Originate failed"))
-        log.info("Ringing %s for outbound call %s", line["id"], uid)
+        log.info("Calling %s for outbound call %s", number or line["id"], uid)
         return uid
 
     def _on_ami_event(self, msg: dict[str, str]) -> None:
@@ -303,6 +338,9 @@ class CallManager:
         if msg.get("Response") == "Success":
             return
         reason = _ORIGINATE_REASONS.get(msg.get("Reason", ""), f"reason {msg.get('Reason')}")
+        req = self._outbound_requests.get(uid) or {}
+        if req.get("number") and msg.get("Reason") in ("0", "8"):
+            reason = "the number could not be reached"
         log.info("Outbound call %s not answered: %s", uid, reason)
         self.pending.pop(uid, None)
         self.db.update_call(uid, status="no-answer", reason=reason, ended=time.time())
