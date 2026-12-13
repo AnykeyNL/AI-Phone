@@ -17,13 +17,18 @@ def register(app, db, manager, dialer, render) -> None:
     def ai_profiles() -> list[dict[str, Any]]:
         return [p for p in db.profiles() if p["provider"] != "echo"]
 
-    def model_suggestions() -> dict[str, list[str]]:
-        out = {}
-        for key, prov in PROVIDERS.items():
-            for f in prov["fields"]:
-                if f["key"] == "model":
-                    out[key] = f.get("suggestions") or []
-        return out
+    def model_options(profile: dict[str, Any] | None, current: str = "") -> list:
+        """[(value, label)] for the model dropdown: the profile's model first."""
+        if not profile:
+            return [("", "Profile's model")]
+        field = next((f for f in PROVIDERS[profile["provider"]]["fields"]
+                      if f["key"] == "model"), {})
+        own = profile["config"].get("model") or field.get("default") or ""
+        opts = [("", f"Profile's model ({own})")]
+        opts += [(m, m) for m in field.get("suggestions") or []]
+        if current and current not in {v for v, _ in opts}:
+            opts.append((current, f"{current} (not for this profile, choose another)"))
+        return opts
 
     # ------------------------------------------------------------ overview
     @app.get("/robot", response_class=HTMLResponse)
@@ -84,12 +89,25 @@ def register(app, db, manager, dialer, render) -> None:
             m = robotdial.mission(db, int(mid)) if mid.isdigit() else None
             if not m:
                 raise HTTPException(404)
-        voices = next(f["options"] for f in PROVIDERS["openai_realtime"]["fields"]
-                      if f["key"] == "voice")
-        return render(request, "robot_mission.html", m=m, c=m["config"],
+        cfg = m["config"]
+        profile = db.profile(int(cfg["profile_id"])) if cfg.get("profile_id") else None
+        voices = await robotdial.voice_options(profile, cfg.get("language") or "nl",
+                                               db.all_settings())
+        if cfg.get("voice") and cfg["voice"] not in {v for v, _ in voices["options"]}:
+            voices["options"].append((cfg["voice"], f"{cfg['voice']} (doesn't fit, choose another)"))
+        return render(request, "robot_mission.html", m=m, c=cfg,
                       profiles=ai_profiles(), languages=robotdial.LANGUAGES,
-                      styles=robotdial.STYLES, models=model_suggestions(),
-                      openai_voices=voices)
+                      styles=robotdial.STYLES, models=model_options(profile, cfg.get("model")),
+                      voices=voices)
+
+    @app.get("/robot/voices")
+    async def voices_api(profile_id: int = 0, language: str = "nl"):
+        """Voices for the mission form, for the chosen AI profile and language."""
+        profile = db.profile(profile_id) if profile_id else None
+        out = await robotdial.voice_options(profile, language, db.all_settings())
+        return {"options": [{"value": v, "label": label} for v, label in out["options"]],
+                "note": out["note"],
+                "models": [{"value": v, "label": label} for v, label in model_options(profile)]}
 
     @app.post("/robot/missions/{mid}")
     async def mission_save(request: Request, mid: str):
@@ -108,15 +126,20 @@ def register(app, db, manager, dialer, render) -> None:
         except (TypeError, ValueError):
             config["max_minutes"] = 5
         profile = db.profile(config["profile_id"]) if config["profile_id"] else None
-        if profile and profile["provider"] == "openai_realtime" and config["voice"]:
-            voices = next(f["options"] for f in PROVIDERS["openai_realtime"]["fields"]
-                          if f["key"] == "voice")
-            if config["voice"].lower() in voices:
-                config["voice"] = config["voice"].lower()
-            else:
-                flash(request, f"ChatGPT has no voice '{config['voice']}'; the profile's voice "
-                               f"is used. Choose one of: {', '.join(voices)}.", "error")
+        if config["voice"]:
+            allowed = await robotdial.voice_options(profile, config["language"],
+                                                    db.all_settings())
+            values = {v for v, _ in allowed["options"] if v}
+            if config["voice"] not in values and (
+                    values or robotdial.voice_kind(profile) != "elevenlabs"):
+                flash(request, f"The voice '{config['voice']}' doesn't fit this AI profile and "
+                               "language, so the automatic choice is used. Pick a voice from "
+                               "the list.", "error")
                 config["voice"] = ""
+        if config["model"] and config["model"] not in {v for v, _ in model_options(profile)}:
+            flash(request, f"The model '{config['model']}' doesn't belong to this AI profile, so "
+                           "the profile's model is used.", "error")
+            config["model"] = ""
         config["allow_web_search"] = form_bool(form, "allow_web_search")
         config["mention_opt_out"] = form_bool(form, "mention_opt_out")
         if not config["goal"]:
