@@ -53,7 +53,7 @@ def register(app, db, manager, dialer, render) -> None:
                 rules[key] = value[:5]
         limits = {"max_per_hour": (1, 120), "pause_seconds": (5, 3600),
                   "max_attempts": (1, 10), "retry_minutes": (5, 1440),
-                  "ring_seconds": (10, 90)}
+                  "ring_seconds": (10, 90), "keep_recordings_days": (1, 3650)}
         for key, (lo, hi) in limits.items():
             try:
                 rules[key] = max(lo, min(hi, int(form.get(key))))
@@ -143,6 +143,7 @@ def register(app, db, manager, dialer, render) -> None:
         config["allow_web_search"] = form_bool(form, "allow_web_search")
         config["mention_opt_out"] = form_bool(form, "mention_opt_out")
         config["introduce_as_assistant"] = form_bool(form, "introduce_as_assistant")
+        config["record"] = form_bool(form, "record")
         if not config["goal"]:
             flash(request, "Describe the mission's goal: what should the AI achieve?", "error")
         if not config["on_behalf_of"]:

@@ -72,6 +72,10 @@ class CallSession:
         self.silence_timeout = int(settings.get("silence_timeout") or 0)
         self.log_transcripts = bool(settings.get("log_transcripts", True))
         self.output_gain_db = float(info.profile["config"].get("output_gain_db", 0) or 0)
+        self.recorder = None
+        if info.request and info.request.get("record"):
+            from .recording import Recorder, recordings_dir
+            self.recorder = Recorder(recordings_dir(self.db) / f"{info.uuid}.wav")
         if info.request and info.request.get("max_seconds"):
             self.max_seconds = min(self.max_seconds or 10**9, int(info.request["max_seconds"]))
 
@@ -186,6 +190,11 @@ class CallSession:
             await asyncio.wait_for(self.writer.wait_closed(), 2)
         except Exception:  # noqa: BLE001
             pass
+        if self.recorder is not None:
+            try:
+                await asyncio.to_thread(self.recorder.save)
+            except Exception:  # noqa: BLE001
+                log.exception("Saving the recording failed")
         reason = self._hangup_reason or "caller hung up"
         status = "failed" if reason.startswith("error") else "completed"
         self.db.update_call(self.info.uuid, status=status, reason=reason,
@@ -198,6 +207,8 @@ class CallSession:
             while not self._closed.is_set():
                 kind, payload = await read_frame(self.reader)
                 if kind == KIND_AUDIO:
+                    if self.recorder is not None:
+                        self.recorder.add(0, payload)
                     if self.provider is not None:
                         await self.provider.on_audio(payload)
                 elif kind == KIND_DTMF:
@@ -258,6 +269,8 @@ class CallSession:
                 continue
             try:
                 await write_frame(self.writer, KIND_AUDIO, frame)
+                if self.recorder is not None:
+                    self.recorder.add(1, frame)
             except (ConnectionError, RuntimeError):
                 self._closed.set()
                 return

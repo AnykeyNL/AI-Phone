@@ -45,6 +45,8 @@
   <label class="check"><input type="checkbox" name="allow_web_search" {{ 'checked' if c.allow_web_search }}> Let the AI search the web during these calls</label>
   <label class="check"><input type="checkbox" name="introduce_as_assistant" {{ 'checked' if c.introduce_as_assistant }}> Introduce as a digital assistant in the opening ("Hoi Jan, met Wendy, de digitale assistent van …")</label>
   <p class="help">Turn off for internal tests where the people called know about it: the AI then opens with just its name ("Hoi Jan, met Wendy van …") and doesn't bring it up itself.</p>
+  <label class="check"><input type="checkbox" name="record" {{ 'checked' if c.record }}> Record the calls (audio)</label>
+  <p class="help">You can play and download each recording on the call's page in the call log. Recordings are deleted automatically after the number of days set under Calling rules. In the Netherlands, let the people you call know that calls may be recorded.</p>
   <label class="check"><input type="checkbox" name="mention_opt_out" {{ 'checked' if c.mention_opt_out }}> Mention at the start that they can ask not to be called again (required for sales calls in the Netherlands)</label>
   <p class="help">Always on, whatever you choose: the AI never claims to be human and answers honestly if someone asks whether it is a person, doesn't push, never asks for passwords or bank details, and puts people who don't want to be called again on the do-not-call list.</p>
 </section>

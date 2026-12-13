@@ -84,6 +84,7 @@ DEFAULT_MISSION: dict[str, Any] = {
     "allow_web_search": False,
     "mention_opt_out": True,
     "introduce_as_assistant": True,
+    "record": False,
 }
 
 FINAL_CALL_STATUSES = ("completed", "no-answer", "failed")
@@ -805,6 +806,7 @@ class RobotDialer:
             "max_seconds": max(60, int(float(m.get("max_minutes") or 5) * 60)),
             "ring_seconds": int(rules.get("ring_seconds") or 30),
             "retries": 0,
+            "record": bool(m.get("record")),
             "label": f"{m.get('name')} → {c['name']} ({t['number']})",
             "source": f"Robot Dial: {r['name']}",
             "robot": {"run_id": r["id"], "target_id": t["id"], "contact_id": t["contact_id"],

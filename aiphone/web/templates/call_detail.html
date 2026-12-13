@@ -15,6 +15,15 @@
   </table>
   {% if live and can_hangup %}<form method="post" action="/calls/{{ c.uuid }}/hangup"><button class="danger">Hang up</button></form>{% endif %}
 </section>
+{% if has_recording %}
+<section class="card">
+  <h2>Recording</h2>
+  <audio controls preload="none" src="/calls/{{ c.uuid }}/recording.wav" style="width:100%"></audio>
+  <p class="help" style="margin-top:.5rem">Left: the person called. Right: the AI.</p>
+  <div class="actions"><a href="/calls/{{ c.uuid }}/recording.wav?download=1">Download (WAV)</a>
+    <form method="post" action="/calls/{{ c.uuid }}/recording/delete" class="inline" onsubmit="return confirm('Delete this recording?')"><button class="link">delete</button></form></div>
+</section>
+{% endif %}
 {% if c.direction == "internal" %}
 <p class="muted">A call between two of your own phones. The AI is not on these calls, so there is no transcript.</p>
 {% elif c.direction in ("speed-dial", "incoming-sip") %}

@@ -246,3 +246,41 @@ def test_claude_pipeline_turn_and_barge_in(manager, monkeypatch):
         server.close()
 
     asyncio.run(run())
+
+
+def test_recorded_call_saves_both_sides(manager):
+    import time
+    import wave
+    from aiphone.recording import purge, recording_path
+
+    async def run():
+        await manager.start()
+        manager.db.save_profile(None, "Echo", "700", "echo", True, {"delay_ms": 0})
+        uid = manager.new_inbound("700", "line1")
+        manager.pending[uid][0].request = {"record": True}
+        reader, writer = await connect_call(manager, uid)
+        tone = (b"\x10\x27" * audio.FRAME_SAMPLES)
+        for _ in range(40):  # 0.8 s, paced like a phone
+            writer.write(frame(KIND_AUDIO, tone))
+            await writer.drain()
+            await asyncio.sleep(0.02)
+        await asyncio.sleep(0.3)
+        writer.write(frame(KIND_HANGUP))
+        await writer.drain()
+        await asyncio.sleep(0.5)
+        return uid
+
+    uid = asyncio.run(run())
+    path = recording_path(manager.db, uid)
+    assert path is not None
+    with wave.open(str(path)) as w:
+        assert (w.getnchannels(), w.getframerate(), w.getsampwidth()) == (2, 8000, 2)
+        assert 0.7 < w.getnframes() / 8000 < 2.5
+        data = w.readframes(w.getnframes())
+    import numpy as np
+    stereo = np.frombuffer(data, dtype="<i2").reshape(-1, 2)
+    assert (stereo[:, 0] == 10000).sum() > 4000  # the caller, left
+    assert (stereo[:, 1] == 10000).sum() > 4000  # the echo played back, right
+    assert purge(manager.db, 30) == 0
+    manager.db.execute("DELETE FROM calls WHERE uuid = ?", (uid,))
+    assert purge(manager.db, 30) == 1 and recording_path(manager.db, uid) is None

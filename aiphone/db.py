@@ -162,6 +162,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "max_attempts": 3,
         "retry_minutes": 60,
         "ring_seconds": 30,
+        "keep_recordings_days": 30,
     },
 }
 

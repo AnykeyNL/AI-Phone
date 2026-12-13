@@ -649,7 +649,8 @@ def create_app(db, manager, scheduler, dialer=None) -> FastAPI:
         c = db.call(uid)
         if not c:
             raise HTTPException(404)
-        return render(request, "call_detail.html", c=c,
+        from ..recording import recording_path
+        return render(request, "call_detail.html", c=c, has_recording=bool(recording_path(db, uid)),
                       live=c["status"] in ("ringing", "connecting", "active"),
                       can_hangup=uid in manager.sessions)
 
@@ -659,6 +660,26 @@ def create_app(db, manager, scheduler, dialer=None) -> FastAPI:
         if not c:
             raise HTTPException(404)
         return c
+
+    @app.get("/calls/{uid}/recording.wav")
+    async def call_recording(uid: str, download: int = 0):
+        from fastapi.responses import FileResponse
+        from ..recording import recording_path
+        path = recording_path(db, uid)
+        if not path:
+            raise HTTPException(404)
+        headers = {"Content-Disposition": f'attachment; filename="call-{uid[:8]}.wav"'} \
+            if download else None
+        return FileResponse(path, media_type="audio/wav", headers=headers)
+
+    @app.post("/calls/{uid}/recording/delete")
+    async def call_recording_delete(request: Request, uid: str):
+        from ..recording import recording_path
+        path = recording_path(db, uid)
+        if path:
+            path.unlink(missing_ok=True)
+            flash(request, "Recording deleted.")
+        return RedirectResponse(f"/calls/{uid}", 303)
 
     @app.post("/calls/{uid}/hangup")
     async def call_hangup(request: Request, uid: str):
