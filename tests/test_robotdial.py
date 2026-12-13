@@ -272,3 +272,24 @@ def test_robot_pages(tmp_path, monkeypatch):
     assert rules["days"] == "0,1" and rules["max_per_hour"] == 120 and rules["start"] == "10:00"
     assert c.get(f"/robot/runs/{run_id}/results.csv").text.startswith("name,number,status")
     assert json.loads(c.get("/api/version").text)["version"] >= 0
+
+
+def test_openai_voice_names_are_fixed_or_dropped(tmp_path):
+    assert robotdial.config_overrides({"voice": "Marin"}, "openai_realtime")["voice"] == "marin"
+    assert "voice" not in robotdial.config_overrides({"voice": "Bob"}, "openai_realtime")
+
+
+def test_refused_session_settings_end_the_call(tmp_path):
+    db = make_db(tmp_path)
+    hung = []
+    session = SimpleNamespace(
+        info=SimpleNamespace(request=None, profile=db.profile_by_extension("2"), line="line1"),
+        db=db, settings={**db.all_settings(), "openai_api_key": "x"},
+        add_transcript=lambda r, t: None,
+        hangup=lambda reason, after_playback=True: hung.append(reason))
+    session.config = session.info.profile["config"]
+    rt = OpenAIRealtimeProvider(session)
+    asyncio.run(rt._handle({"type": "error", "error": {
+        "type": "invalid_request_error", "code": "invalid_value",
+        "message": "Invalid value: 'Marin'.", "param": "session.audio.output.voice"}}))
+    assert hung and "Marin" in hung[0]

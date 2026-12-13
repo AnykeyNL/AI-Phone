@@ -84,9 +84,12 @@ def register(app, db, manager, dialer, render) -> None:
             m = robotdial.mission(db, int(mid)) if mid.isdigit() else None
             if not m:
                 raise HTTPException(404)
+        voices = next(f["options"] for f in PROVIDERS["openai_realtime"]["fields"]
+                      if f["key"] == "voice")
         return render(request, "robot_mission.html", m=m, c=m["config"],
                       profiles=ai_profiles(), languages=robotdial.LANGUAGES,
-                      styles=robotdial.STYLES, models=model_suggestions())
+                      styles=robotdial.STYLES, models=model_suggestions(),
+                      openai_voices=voices)
 
     @app.post("/robot/missions/{mid}")
     async def mission_save(request: Request, mid: str):
@@ -104,6 +107,16 @@ def register(app, db, manager, dialer, render) -> None:
             config["max_minutes"] = max(1, min(30, float(form.get("max_minutes"))))
         except (TypeError, ValueError):
             config["max_minutes"] = 5
+        profile = db.profile(config["profile_id"]) if config["profile_id"] else None
+        if profile and profile["provider"] == "openai_realtime" and config["voice"]:
+            voices = next(f["options"] for f in PROVIDERS["openai_realtime"]["fields"]
+                          if f["key"] == "voice")
+            if config["voice"].lower() in voices:
+                config["voice"] = config["voice"].lower()
+            else:
+                flash(request, f"ChatGPT has no voice '{config['voice']}'; the profile's voice "
+                               f"is used. Choose one of: {', '.join(voices)}.", "error")
+                config["voice"] = ""
         config["allow_web_search"] = form_bool(form, "allow_web_search")
         config["mention_opt_out"] = form_bool(form, "mention_opt_out")
         if not config["goal"]:

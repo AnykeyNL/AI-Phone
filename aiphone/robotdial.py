@@ -410,7 +410,13 @@ def config_overrides(m: dict[str, Any], provider: str) -> dict[str, Any]:
         if voice:
             over["tts_voice"] = voice
     elif provider == "openai_realtime" and voice:
-        over["voice"] = voice
+        # OpenAI only accepts its voice names in lower case ("marin", not "Marin");
+        # an unknown voice would make the whole call fail, so it is left out.
+        from .providers import PROVIDERS
+        options = next(f["options"] for f in PROVIDERS["openai_realtime"]["fields"]
+                       if f["key"] == "voice")
+        if voice.lower() in options:
+            over["voice"] = voice.lower()
     return over
 
 
