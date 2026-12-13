@@ -45,6 +45,7 @@ class OpenAIRealtimeProvider(Provider):
         self._idle = asyncio.Event()
         self._idle.set()
         self._searches: set[asyncio.Task] = set()
+        self._session_ready = False
 
     # ------------------------------------------------------------ lifecycle
     async def start(self) -> None:
@@ -168,6 +169,8 @@ class OpenAIRealtimeProvider(Provider):
             self.call.add_transcript("user", ev.get("transcript", ""))
         elif t in ("response.output_audio_transcript.done", "response.audio_transcript.done"):
             self.call.add_transcript("assistant", ev.get("transcript", ""))
+        elif t == "session.updated":
+            self._session_ready = True
         elif t == "response.created":
             self._response_active = True
             self._idle.clear()
@@ -211,7 +214,12 @@ class OpenAIRealtimeProvider(Provider):
                 return
             self.log.error("OpenAI error: %s", err)
             self.call.add_transcript("system", f"OpenAI error: {err.get('message', err)}")
-            if err.get("type") in ("invalid_request_error",) and code in (
+            if not self._session_ready and (str(err.get("param") or "").startswith("session")
+                                            or code == "invalid_value"):
+                # The session settings were refused (e.g. an unknown voice): the AI
+                # would stay silent, so end the call instead of leaving dead air.
+                self.call.hangup(f"error: {err.get('message')}", after_playback=False)
+            elif err.get("type") in ("invalid_request_error",) and code in (
                     "invalid_api_key", "model_not_found", "unknown_parameter"):
                 self.call.hangup(f"error: {err.get('message')}", after_playback=False)
 

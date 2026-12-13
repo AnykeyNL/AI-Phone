@@ -38,10 +38,11 @@
     <datalist id="dl_models">{% for prov, opts in models.items() %}{% for o in opts %}<option value="{{ o }}">{% endfor %}{% endfor %}</datalist>
   </div>
   <div class="row">
-    <label>Voice <input name="voice" value="{{ c.voice }}" placeholder="the profile's voice"></label>
+    <label>Voice <input name="voice" value="{{ c.voice }}" placeholder="the profile's voice" list="dl_voices" autocapitalize="off"></label>
+    <datalist id="dl_voices">{% for v in openai_voices %}<option value="{{ v }}">{% endfor %}</datalist>
     <label>Max call length (minutes) <input type="number" name="max_minutes" value="{{ c.max_minutes }}" min="1" max="30" step="0.5"></label>
   </div>
-  <p class="help">Leave model and voice empty to use the profile's. For a Claude profile, pick a voice that speaks the chosen language: Deepgram Aura-2 voices end in the language code, e.g. <code>…-nl</code> for Dutch (see Deepgram's voice list), or use ElevenLabs or OpenAI voices, which speak many languages. ChatGPT (Realtime) voices speak every language.</p>
+  <p class="help">Leave model and voice empty to use the profile's. For a Claude profile, pick a voice that speaks the chosen language: Deepgram Aura-2 voices end in the language code, e.g. <code>…-nl</code> for Dutch (see Deepgram's voice list), or use ElevenLabs or OpenAI voices, which speak many languages. ChatGPT (Realtime) voices speak every language: {{ openai_voices|join(', ') }} (lower case).</p>
   <label class="check"><input type="checkbox" name="allow_web_search" {{ 'checked' if c.allow_web_search }}> Let the AI search the web during these calls</label>
   <label class="check"><input type="checkbox" name="mention_opt_out" {{ 'checked' if c.mention_opt_out }}> Mention at the start that they can ask not to be called again (required for sales calls in the Netherlands)</label>
   <p class="help">Always on, whatever you choose: the AI says first that it is an AI assistant and on whose behalf it calls, never pretends to be human, doesn't push, never asks for passwords or bank details, and puts people who don't want to be called again on the do-not-call list.</p>
