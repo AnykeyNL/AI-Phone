@@ -142,6 +142,7 @@ def register(app, db, manager, dialer, render) -> None:
             config["model"] = ""
         config["allow_web_search"] = form_bool(form, "allow_web_search")
         config["mention_opt_out"] = form_bool(form, "mention_opt_out")
+        config["introduce_as_assistant"] = form_bool(form, "introduce_as_assistant")
         if not config["goal"]:
             flash(request, "Describe the mission's goal: what should the AI achieve?", "error")
         if not config["on_behalf_of"]:

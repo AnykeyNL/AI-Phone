@@ -83,6 +83,7 @@ DEFAULT_MISSION: dict[str, Any] = {
     "max_minutes": 5,
     "allow_web_search": False,
     "mention_opt_out": True,
+    "introduce_as_assistant": True,
 }
 
 FINAL_CALL_STATUSES = ("completed", "no-answer", "failed")
@@ -359,13 +360,23 @@ def build_instructions(m: dict[str, Any], c: dict[str, Any]) -> str:
         parts.append(f"Notes about {c.get('name') or 'this person'}: {c['notes'].strip()}")
     parts.append(f"Style: {m.get('style') or STYLES[0]}.")
     parts.append(f"Speak {lang}. If the person clearly prefers another language, switch to it.")
+    name = m.get("caller_name") or "Sam"
+    if m.get("introduce_as_assistant", True):
+        opening = (
+            "Open the call naturally, like a person would: greet them (by first name if you "
+            "know it) and introduce yourself with your name as the digital assistant of "
+            f"{m.get('on_behalf_of')}, in one short, casual phrase, for example in Dutch "
+            f"\"Hoi Jan, met {name}, de digitale assistent van {m.get('on_behalf_of')}\". "
+            "Don't dwell on it or repeat it; go straight on to the reason for the call.")
+    else:
+        opening = (
+            "Open the call naturally, like a person would: greet them (by first name if you "
+            f"know it) and introduce yourself with your name and {m.get('on_behalf_of')}, "
+            f"for example in Dutch \"Hoi Jan, met {name} van {m.get('on_behalf_of')}\". Don't "
+            "bring up that you are a digital assistant yourself; go straight on to the reason "
+            "for the call.")
     rules = [
-        "Open the call naturally, like a person would: greet them (by first name if you "
-        "know it) and introduce yourself with your name as the digital assistant of "
-        f"{m.get('on_behalf_of')}, in one short, casual phrase, for example in Dutch "
-        f"\"Hoi Jan, met {m.get('caller_name') or 'Sam'}, de digitale assistent van "
-        f"{m.get('on_behalf_of')}\". Don't dwell on it or repeat it; go straight on to the "
-        "reason for the call.",
+        opening,
         "Never claim or suggest that you are a human. If someone asks whether you are a "
         "person or a computer, answer honestly and briefly that you are a digital "
         "assistant, then carry on with the conversation.",
@@ -393,9 +404,11 @@ def build_instructions(m: dict[str, Any], c: dict[str, Any]) -> str:
 
 
 def opening_text(m: dict[str, Any], c: dict[str, Any]) -> str:
+    who = (f"{m.get('caller_name') or 'the assistant'}, the digital assistant of "
+           f"{m.get('on_behalf_of')}" if m.get("introduce_as_assistant", True)
+           else f"{m.get('caller_name') or 'Sam'} from {m.get('on_behalf_of')}")
     return (f"Speak {language_name(m.get('language'))}. Greet {c.get('name') or 'them'} "
-            f"casually and introduce yourself as {m.get('caller_name') or 'the assistant'}, the "
-            f"digital assistant of {m.get('on_behalf_of')}, in one short phrase, then go on "
+            f"casually and introduce yourself as {who}, in one short phrase, then go on "
             "with the reason for the call as described in your instructions.")
 
 

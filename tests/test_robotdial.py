@@ -64,6 +64,11 @@ def test_prompt_has_the_safeguards():
     assert "Speak Dutch" in text
     assert "opt_out" in text and "report_outcome" in text
     assert "do not want to be called again" in text  # opening mentions opt-out
+    m["introduce_as_assistant"] = False
+    plain = robotdial.build_instructions(m, {"name": "Jan"})
+    assert "digitale assistent" not in plain and "met Sam van Richard" in plain
+    assert "Never claim" in plain  # still honest when asked
+    assert "digital assistant" not in robotdial.opening_text(m, {"name": "Jan"})
     m["mention_opt_out"] = False
     assert "In your opening, also mention" not in robotdial.build_instructions(m, {"name": "J"})
 

@@ -63,7 +63,7 @@
 
 <section class="card">
   <h2>Calling rules</h2>
-  <p class="help">These safeguards apply to every run. The AI introduces itself in one casual phrase as the digital assistant of whoever it calls for ("Hoi Jan, met Wendy, de digitale assistent van …") and never claims to be human, and anyone who says they don't want to be called again goes on the do-not-call list.</p>
+  <p class="help">These safeguards apply to every run. The AI never claims to be human (by default it also introduces itself as a digital assistant), and anyone who says they don't want to be called again goes on the do-not-call list.</p>
   <form method="post" action="/robot/rules">
     {% set chosen = (rules.days or '').split(',') %}
     <div class="days">

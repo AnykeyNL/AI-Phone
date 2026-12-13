@@ -43,8 +43,10 @@
   <p class="help" id="voice-note">{{ voices.note }}</p>
   <p class="help">The model and voice lists follow the AI profile (and, for Claude, its text-to-speech service) and the language.</p>
   <label class="check"><input type="checkbox" name="allow_web_search" {{ 'checked' if c.allow_web_search }}> Let the AI search the web during these calls</label>
+  <label class="check"><input type="checkbox" name="introduce_as_assistant" {{ 'checked' if c.introduce_as_assistant }}> Introduce as a digital assistant in the opening ("Hoi Jan, met Wendy, de digitale assistent van …")</label>
+  <p class="help">Turn off for internal tests where the people called know about it: the AI then opens with just its name ("Hoi Jan, met Wendy van …") and doesn't bring it up itself.</p>
   <label class="check"><input type="checkbox" name="mention_opt_out" {{ 'checked' if c.mention_opt_out }}> Mention at the start that they can ask not to be called again (required for sales calls in the Netherlands)</label>
-  <p class="help">Always on, whatever you choose: the AI introduces itself in one casual phrase as your digital assistant ("Hoi Jan, met Wendy, de digitale assistent van …"), never claims to be human and answers honestly if asked, doesn't push, never asks for passwords or bank details, and puts people who don't want to be called again on the do-not-call list.</p>
+  <p class="help">Always on, whatever you choose: the AI never claims to be human and answers honestly if someone asks whether it is a person, doesn't push, never asks for passwords or bank details, and puts people who don't want to be called again on the do-not-call list.</p>
 </section>
 <div class="actions"><button>Save</button>{% if m.id %} <a class="button" href="/robot/runs/new?mission={{ m.id }}">Start calling with this mission</a> <a href="/robot/missions/{{ m.id }}/prompt" target="_blank">preview the AI's instructions</a>{% endif %} <a href="/robot">Back</a></div>
 </form>
