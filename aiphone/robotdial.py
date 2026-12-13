@@ -9,7 +9,8 @@
   ends up in the run's results.
 
 Safeguards are built in and cannot be switched off: the AI always says up
-front that it is an AI assistant and on whose behalf it calls, the person can
+front, in one casual phrase, that it is the digital assistant of whoever it calls
+for and never claims to be human; the person can
 say "don't call me again" (the contact is then marked *do not call* and never
 called again), calls only go out inside the calling hours, one at a time,
 with a pause in between and a limit per hour, and only to phonebook numbers.
@@ -344,7 +345,7 @@ def build_instructions(m: dict[str, Any], c: dict[str, Any]) -> str:
         who += f" ({c['company']})"
     lang = language_name(m.get("language") or "nl")
     parts = [
-        f"You are {m.get('caller_name') or 'an assistant'}, an AI assistant making a phone "
+        f"You are {m.get('caller_name') or 'an assistant'}, a digital (AI) assistant making a phone "
         f"call on behalf of {m.get('on_behalf_of')}. You are calling {who}.",
         f"Your mission: {m.get('goal')}",
     ]
@@ -359,10 +360,15 @@ def build_instructions(m: dict[str, Any], c: dict[str, Any]) -> str:
     parts.append(f"Style: {m.get('style') or STYLES[0]}.")
     parts.append(f"Speak {lang}. If the person clearly prefers another language, switch to it.")
     rules = [
-        "In your very first sentence say your name, that you are an AI assistant, and on "
-        "whose behalf you are calling; then give the reason for the call in one sentence "
-        "and ask whether it is a convenient moment.",
-        "Never pretend to be a human. If asked, confirm that you are an AI assistant.",
+        "Open the call naturally, like a person would: greet them (by first name if you "
+        "know it) and introduce yourself with your name as the digital assistant of "
+        f"{m.get('on_behalf_of')}, in one short, casual phrase, for example in Dutch "
+        f"\"Hoi Jan, met {m.get('caller_name') or 'Sam'}, de digitale assistent van "
+        f"{m.get('on_behalf_of')}\". Don't dwell on it or repeat it; go straight on to the "
+        "reason for the call.",
+        "Never claim or suggest that you are a human. If someone asks whether you are a "
+        "person or a computer, answer honestly and briefly that you are a digital "
+        "assistant, then carry on with the conversation.",
         "If the person does not want to talk, is not interested or asks not to be called "
         "again, do not push: apologise for the disturbance, use the opt_out tool if they "
         "do not want to be called again, say goodbye and use end_call.",
@@ -387,9 +393,10 @@ def build_instructions(m: dict[str, Any], c: dict[str, Any]) -> str:
 
 
 def opening_text(m: dict[str, Any], c: dict[str, Any]) -> str:
-    return (f"Introduce yourself as {m.get('caller_name') or 'an assistant'}, an AI assistant "
-            f"calling on behalf of {m.get('on_behalf_of')}, in {language_name(m.get('language'))}, "
-            f"and give the reason for the call: {m.get('goal')}")
+    return (f"Speak {language_name(m.get('language'))}. Greet {c.get('name') or 'them'} "
+            f"casually and introduce yourself as {m.get('caller_name') or 'the assistant'}, the "
+            f"digital assistant of {m.get('on_behalf_of')}, in one short phrase, then go on "
+            "with the reason for the call as described in your instructions.")
 
 
 def config_overrides(m: dict[str, Any], provider: str,

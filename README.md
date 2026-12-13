@@ -146,7 +146,7 @@ Calls go out through the SIP account on the *Speed dial* page, so set that up fi
 
 **Safeguards** (always on):
 
-- The AI says in its first sentence that it is an AI assistant, its name and on whose behalf it calls, and never pretends to be human. By default it also mentions that the person can ask not to be called again.
+- The AI introduces itself in one casual phrase as the digital assistant of whoever it calls for ("Hoi Jan, met Wendy, de digitale assistent van Queen of Hearts"), never claims to be human, and answers honestly if someone asks. By default it also mentions that the person can ask not to be called again.
 - Someone who says they don't want to be called again is put on the do-not-call list at once and never called again by any run.
 - Calls go out only within the calling hours (default Monday to Friday 09:00 to 20:00), one at a time, with a pause between calls and a maximum per hour (default 20). People who don't answer are tried up to 3 times, an hour apart.
 - Only numbers in the phonebook are called, each call has a maximum length (5 minutes by default), and the AI does not get the schedule tools on these calls.
