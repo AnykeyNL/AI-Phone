@@ -332,3 +332,21 @@ def test_voice_and_model_lists_follow_profile_and_language(tmp_path, monkeypatch
     assert (cfg["voice"], cfg["model"]) == ("cedar", "gpt-realtime-mini")
     page = c.get(f"/robot/missions/{robotdial.missions(db)[0]['id']}").text
     assert '<option value="cedar" selected>' in page and "voicePicker()" in page
+
+
+def test_call_page_shows_the_mission_not_the_internal_opening(tmp_path, monkeypatch):
+    monkeypatch.setenv("AIPHONE_ASTERISK_DIR", str(tmp_path / "ast"))
+    from fastapi.testclient import TestClient
+    from aiphone.scheduler import Scheduler
+    from aiphone.web.app import create_app, hash_password
+    db = make_db(tmp_path)
+    mid = make_mission(db, goal="Vraag of ze naar het feest komen.")
+    robotdial.create_run(db, mid, [robotdial.save_contact(db, None, "Jan", "0612345678")])
+    dialer, manager, ami = make_dialer(db)
+    uid = asyncio.run(dialer.tick(time.time()))
+    db.set("admin_password_hash", hash_password("password1"))
+    c = TestClient(create_app(db, manager, Scheduler(db, manager)))
+    c.post("/login", data={"password": "password1"})
+    page = c.get(f"/calls/{uid}").text
+    assert "Appointments</a>: Vraag of ze naar het feest komen." in page
+    assert "Introduce yourself" not in page

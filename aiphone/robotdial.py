@@ -788,7 +788,8 @@ class RobotDialer:
             "label": f"{m.get('name')} → {c['name']} ({t['number']})",
             "source": f"Robot Dial: {r['name']}",
             "robot": {"run_id": r["id"], "target_id": t["id"], "contact_id": t["contact_id"],
-                      "number": t["number"], "mission": m.get("name")},
+                      "number": t["number"], "mission": m.get("name"),
+                      "run": r["name"], "goal": m.get("goal")},
         }
         self.last_started = now
         attempts = t["attempts"] + 1
