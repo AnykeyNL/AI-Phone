@@ -81,6 +81,7 @@
       <label>Tries per person <input type="number" name="max_attempts" value="{{ rules.max_attempts }}" min="1" max="10"></label>
       <label>Wait before trying again (min) <input type="number" name="retry_minutes" value="{{ rules.retry_minutes }}" min="5"></label>
       <label>Let it ring for (s) <input type="number" name="ring_seconds" value="{{ rules.ring_seconds }}" min="10" max="90"></label>
+      <label>Keep recordings (days) <input type="number" name="keep_recordings_days" value="{{ rules.keep_recordings_days or 30 }}" min="1"></label>
     </div>
     <p class="help">Robot Dial makes one call at a time. Now: {{ hours }}, server time.</p>
     <button>Save calling rules</button>

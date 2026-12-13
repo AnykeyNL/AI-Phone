@@ -355,3 +355,32 @@ def test_call_page_shows_the_mission_not_the_internal_opening(tmp_path, monkeypa
     page = c.get(f"/calls/{uid}").text
     assert "Appointments</a>: Vraag of ze naar het feest komen." in page
     assert "Introduce yourself" not in page
+
+
+def test_recording_option_and_call_page(tmp_path, monkeypatch):
+    monkeypatch.setenv("AIPHONE_ASTERISK_DIR", str(tmp_path / "ast"))
+    from fastapi.testclient import TestClient
+    from aiphone.recording import Recorder, recordings_dir
+    from aiphone.scheduler import Scheduler
+    from aiphone.web.app import create_app, hash_password
+    db = make_db(tmp_path)
+    mid = make_mission(db, record=True)
+    robotdial.create_run(db, mid, [robotdial.save_contact(db, None, "Jan", "0612345678")])
+    dialer, manager, ami = make_dialer(db)
+    uid = asyncio.run(dialer.tick(time.time()))
+    assert db.call(uid)["request"]["record"] is True
+    rec = Recorder(recordings_dir(db) / f"{uid}.wav")
+    rec.add(0, b"\x01\x00" * 8000)
+    rec.save()
+    db.set("admin_password_hash", hash_password("password1"))
+    c = TestClient(create_app(db, manager, Scheduler(db, manager)))
+    c.post("/login", data={"password": "password1"})
+    page = c.get(f"/calls/{uid}").text
+    assert f'src="/calls/{uid}/recording.wav"' in page
+    r = c.get(f"/calls/{uid}/recording.wav?download=1")
+    assert r.status_code == 200 and r.content[:4] == b"RIFF"
+    assert "attachment" in r.headers["content-disposition"]
+    assert c.get("/calls/../etc/recording.wav").status_code == 404
+    c.post(f"/calls/{uid}/recording/delete")
+    assert c.get(f"/calls/{uid}/recording.wav").status_code == 404
+    assert "Record the calls" in c.get(f"/robot/missions/{mid}").text

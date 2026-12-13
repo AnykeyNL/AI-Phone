@@ -149,6 +149,7 @@ Calls go out through the SIP account on the *Speed dial* page, so set that up fi
 - The AI introduces itself in one casual phrase as the digital assistant of whoever it calls for ("Hoi Jan, met Wendy, de digitale assistent van Queen of Hearts"). For internal tests where the people called know about it, untick this on the mission: the AI then opens with just its name. Either way it never claims to be human and answers honestly if someone asks. By default it also mentions that the person can ask not to be called again.
 - Someone who says they don't want to be called again is put on the do-not-call list at once and never called again by any run.
 - Calls go out only within the calling hours (default Monday to Friday 09:00 to 20:00), one at a time, with a pause between calls and a maximum per hour (default 20). People who don't answer are tried up to 3 times, an hour apart.
+- Recording is off by default. Tick *Record the calls* on a mission to save each call as a stereo WAV (the person called on the left, the AI on the right), playable and downloadable on the call's page. Recordings are deleted after 30 days (set under *Calling rules*).
 - Only numbers in the phonebook are called, each call has a maximum length (5 minutes by default), and the AI does not get the schedule tools on these calls.
 - The AI doesn't pressure people, makes no promises beyond the mission's background, and never asks for passwords or bank details.
 

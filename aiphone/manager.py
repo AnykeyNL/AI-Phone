@@ -88,7 +88,10 @@ class CallManager:
                         self.db.update_call(uid, status="failed", reason="never connected",
                                             ended=now)
             try:
+                from .recording import purge
                 self.db.purge_old_calls()
+                rules = self.db.get("robot_dial") or {}
+                purge(self.db, int(rules.get("keep_recordings_days") or 30))
             except Exception:  # noqa: BLE001
                 log.exception("Purging old calls failed")
 
