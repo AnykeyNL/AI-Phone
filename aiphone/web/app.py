@@ -112,7 +112,7 @@ def parse_field(field: dict[str, Any], form) -> Any:
 
 
 # ---------------------------------------------------------------------- app
-def create_app(db, manager, scheduler) -> FastAPI:
+def create_app(db, manager, scheduler, dialer=None) -> FastAPI:
     app = FastAPI(title="AI-Phone", version=__version__, docs_url="/api/docs", redoc_url=None)
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
 
@@ -142,6 +142,12 @@ def create_app(db, manager, scheduler) -> FastAPI:
             return False, msg
 
     app.state.apply_asterisk = apply_asterisk
+
+    if dialer is None:
+        from ..robotdial import RobotDialer
+        dialer = RobotDialer(db, manager)
+    from .robot import register as register_robot
+    register_robot(app, db, manager, dialer, render)
 
     @app.middleware("http")
     async def auth_middleware(request: Request, call_next):
@@ -254,6 +260,11 @@ def create_app(db, manager, scheduler) -> FastAPI:
     @app.get("/api/status")
     async def api_status():
         return await status_data()
+
+    @app.get("/api/version")
+    async def api_version():
+        """Changes whenever a call or Robot Dial run changes (for live pages)."""
+        return {"version": manager.version}
 
     # -------------------------------------------------------------- profiles
     @app.get("/profiles", response_class=HTMLResponse)

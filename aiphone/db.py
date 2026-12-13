@@ -61,6 +61,47 @@ CREATE TABLE IF NOT EXISTS calls (
     request     TEXT,                    -- JSON outbound request (outbound only)
     transcript  TEXT NOT NULL DEFAULT '[]'
 );
+-- Robot Dial: missions, a phonebook, and runs that call contacts one by one.
+CREATE TABLE IF NOT EXISTS rd_missions (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    name     TEXT NOT NULL,
+    config   TEXT NOT NULL DEFAULT '{}',   -- goal, dial settings (see robotdial.py)
+    created  REAL
+);
+CREATE TABLE IF NOT EXISTS rd_contacts (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT NOT NULL,
+    number      TEXT NOT NULL,
+    company     TEXT NOT NULL DEFAULT '',
+    notes       TEXT NOT NULL DEFAULT '',
+    do_not_call INTEGER NOT NULL DEFAULT 0,
+    created     REAL
+);
+CREATE TABLE IF NOT EXISTS rd_runs (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    mission_id INTEGER,
+    name       TEXT NOT NULL,
+    status     TEXT NOT NULL,              -- running | paused | finished | cancelled
+    mission    TEXT NOT NULL DEFAULT '{}', -- copy of the mission when the run started
+    created    REAL,
+    finished   REAL
+);
+CREATE TABLE IF NOT EXISTS rd_targets (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id     INTEGER NOT NULL,
+    contact_id INTEGER,
+    name       TEXT NOT NULL,
+    number     TEXT NOT NULL,
+    status     TEXT NOT NULL DEFAULT 'pending',
+    attempts   INTEGER NOT NULL DEFAULT 0,
+    next_try   REAL,
+    call_uuid  TEXT,
+    calls      TEXT NOT NULL DEFAULT '[]',
+    outcome    TEXT,
+    summary    TEXT,
+    details    TEXT NOT NULL DEFAULT '{}',
+    updated    REAL
+);
 """
 
 DEFAULT_SETTINGS: dict[str, Any] = {
@@ -112,6 +153,16 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "session_secret": "",
     "log_transcripts": True,
     "keep_calls_days": 90,
+    "robot_dial": {
+        "days": "0,1,2,3,4",       # Monday to Friday
+        "start": "09:00",
+        "end": "20:00",
+        "max_per_hour": 20,
+        "pause_seconds": 20,
+        "max_attempts": 3,
+        "retry_minutes": 60,
+        "ring_seconds": 30,
+    },
 }
 
 

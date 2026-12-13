@@ -148,3 +148,22 @@ function followLog() {
   };
   setTimeout(poll, 3000);
 }
+
+// Reload a page when calls or Robot Dial runs change.
+function pollVersion() {
+  let version = null;
+  setInterval(async () => {
+    try {
+      const r = await fetch('/api/version', {cache: 'no-store'});
+      if (!r.ok) return;
+      const j = await r.json();
+      if (version === null) version = j.version;
+      else if (j.version !== version) location.reload();
+    } catch (e) { /* ignore */ }
+  }, 3000);
+}
+
+// Tick or untick every contact checkbox in a list.
+function checkAll(box, name) {
+  document.querySelectorAll('input[name="' + name + '"]:not(:disabled)').forEach(c => c.checked = box.checked);
+}

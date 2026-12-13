@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ r.name }}{% endblock %}
+{% block content %}
+<h1>{{ r.name }}</h1>
+<section class="card">
+  <table class="kv">
+    <tr><th>Mission</th><td>{% if r.mission_id %}<a href="/robot/missions/{{ r.mission_id }}">{{ r.mission.name }}</a>{% else %}{{ r.mission.name }}{% endif %}: {{ r.mission.goal }}</td></tr>
+    <tr><th>Status</th><td><span class="pill {{ 'ok' if r.status == 'running' else 'warn' if r.status == 'paused' else '' }}">{{ r.status }}</span>
+      {% if r.status == 'running' and dialer_status %}<span class="muted small">{{ dialer_status }}</span>{% endif %}</td></tr>
+    <tr><th>Progress</th><td>{{ r.counts.total - r.counts.open }} of {{ r.counts.total }} done, mission achieved with {{ r.counts.success }}</td></tr>
+    <tr><th>Calling hours</th><td>{{ hours }}</td></tr>
+  </table>
+  <div class="actions">
+    {% if r.status == 'running' %}<form method="post" action="/robot/runs/{{ r.id }}/pause" class="inline"><button class="secondary">Pause</button></form>{% endif %}
+    {% if r.status == 'paused' %}<form method="post" action="/robot/runs/{{ r.id }}/resume" class="inline"><button>Resume</button></form>{% endif %}
+    {% if r.status in ('running', 'paused') %}<form method="post" action="/robot/runs/{{ r.id }}/cancel" class="inline" onsubmit="return confirm('Stop this run? People not yet called will not be called.')"><button class="danger">Stop run</button></form>{% endif %}
+    <a href="/robot/runs/{{ r.id }}/results.csv">Download results (CSV)</a>
+  </div>
+</section>
+<section class="card">
+  <h2>People</h2>
+  <table class="list">
+    <thead><tr><th>Name</th><th>Status</th><th>Tries</th><th>Outcome</th><th>Summary and answers</th><th></th></tr></thead>
+    <tbody>
+    {% for t in targets %}
+    <tr>
+      <td>{{ t.name }}<br><span class="muted small">{{ t.number }}</span></td>
+      <td><span class="pill {{ 'ok' if t.status == 'done' else 'warn' if t.status in ('calling', 'pending') else 'bad' }}">{{ statuses.get(t.status, t.status) }}</span>
+        {% if t.status == 'pending' and t.next_try %}<br><span class="muted small">next try {{ t.next_try|fmt_time }}</span>{% endif %}</td>
+      <td>{{ t.attempts }}</td>
+      <td>{% if t.outcome %}<span class="pill {{ 'ok' if t.outcome == 'success' else 'warn' if t.outcome in ('partial', 'callback', 'voicemail', 'unclear') else 'bad' }}">{{ outcomes.get(t.outcome, t.outcome) }}</span>{% endif %}</td>
+      <td class="small">{{ t.summary or '' }}
+        {% if t.details %}<br>{% for k, v in t.details.items() %}<strong>{{ k }}</strong>: {{ v }}{{ '; ' if not loop.last }}{% endfor %}{% endif %}</td>
+      <td class="nowrap">{% for uid in t.calls %}<a href="/calls/{{ uid }}">call {{ loop.index }}</a>{{ ' · ' if not loop.last }}{% endfor %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% if r.status not in ('running',) %}
+<form method="post" action="/robot/runs/{{ r.id }}/delete" onsubmit="return confirm('Delete this run and its results? The calls stay in the call log.')"><button class="danger">Delete run</button></form>
+{% endif %}
+<p><a href="/robot">Back to Robot Dial</a></p>
+{% endblock %}
+{% block scripts %}{% if r.status in ('running', 'paused') %}<script>pollVersion();</script>{% endif %}{% endblock %}

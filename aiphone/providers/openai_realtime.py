@@ -16,7 +16,7 @@ import json
 import httpx
 import websockets
 
-from .. import audio, localinfo, phonetools
+from .. import audio, localinfo
 from .base import END_CALL_DESCRIPTION, Provider
 
 REALTIME_URL = "wss://api.openai.com/v1/realtime?model={model}"
@@ -107,8 +107,7 @@ class OpenAIRealtimeProvider(Provider):
                 "parameters": {"type": "object", "required": ["query"], "properties": {
                     "query": {"type": "string", "description": "What to look up"}}},
             })
-        if self.schedules:
-            tools += [{"type": "function", **t} for t in phonetools.definitions(self.settings)]
+        tools += [{"type": "function", **t} for t in self.tool_definitions()]
         if tools:
             session["tools"] = tools
             session["tool_choice"] = "auto"
@@ -181,7 +180,7 @@ class OpenAIRealtimeProvider(Provider):
                 task = asyncio.create_task(self._web_search(ev.get("call_id"), query))
                 self._searches.add(task)
                 task.add_done_callback(self._searches.discard)
-            elif ev.get("name") in phonetools.NAMES:
+            elif self.is_local_tool(ev.get("name") or ""):
                 try:
                     args = json.loads(ev.get("arguments") or "{}")
                 except ValueError:

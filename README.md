@@ -26,6 +26,7 @@ Everything is managed from a web interface: API keys, AI profiles and prompts, A
 - **Speed dial to real phones**: connect a SIP account (for example CheapConnect) and give mobile numbers a short number, so dialling `5` rings your mobile. The phone can only call these numbers, nothing else. These calls appear in the call log too, with duration and result.
 - **Calls between your phones**: with two phone ports (HT802), each port has a number to dial, `#1` and `#2` by default, or any number you choose such as `1` and `2`. These calls appear in the call log too.
 - **Incoming calls**: calls to your SIP number can ring the analogue phone (choose which port), or be refused. They are listed in the call log.
+- **Robot Dial**: give the AI a mission ("confirm Thursday's appointment", "ask who's coming to the party"), choose people from a phonebook, and it calls them one by one through the SIP account. You pick the language, AI model, voice and style per mission; each person's outcome, summary and answers are recorded and can be downloaded as CSV. Safeguards are built in (see below).
 - **Self-update** from the Settings page: check GitHub for a new version and install it with one click, or automatically every night.
 - **Call log with transcripts**, live while a call runs.
 - **Cost protection**: maximum call length and hang-up after silence (a handset left off the hook won't run up a bill).
@@ -132,6 +133,26 @@ Untick the option on a profile to turn web search off for it.
 Ask any Claude or ChatGPT profile to plan a call for you: "wake me up tomorrow at 6:45", "call me every Monday and Thursday at 7 to remind me to take out the bins", "what calls do I have planned?", "cancel the wake-up call". The AI creates the same schedule you would make on the *Outbound calls* page. It rings the phone you are calling from unless you name another one, uses the same AI profile, and tries twice more, five minutes apart, if you don't answer. During a wake-up call you can say "call me again in ten minutes" to snooze.
 
 Schedules made by phone show up on the *Outbound calls* page, where you can change or delete them. Untick *Let the AI schedule calls* on a profile to turn this off for it.
+
+## Robot Dial
+
+On the *Robot Dial* page:
+
+1. **Add a mission**: the goal (what the AI should achieve), background it may share, when the mission counts as achieved, and what to collect. Under *Dial settings* choose the name the AI uses, on whose behalf it calls, the language, the style, the AI profile (ChatGPT or Claude, with its voice and API keys), and optionally another model or voice for these calls. *Preview the AI's instructions* shows exactly what the AI is told.
+2. **Fill the phonebook**: add people one by one, or paste/upload a CSV with `name, number, company, notes` per line. Notes are read by the AI before it calls that person.
+3. **Start calling**: choose a mission and the people to call, confirm that they expect the call, and start. Robot Dial calls one person at a time. The run page shows each person's status, number of tries, outcome (achieved, partly, call back, not interested, wrong person, voicemail, do not call), summary and collected answers, with links to every call's transcript. Pause, resume or stop a run at any time; *Stop all calling* pauses every run and hangs up.
+
+Calls go out through the SIP account on the *Speed dial* page, so set that up first. For a Claude profile, choose a voice that speaks the mission's language (Deepgram Aura-2 voices end in the language code, e.g. `-nl`), or use ElevenLabs or OpenAI voices.
+
+**Safeguards** (always on):
+
+- The AI says in its first sentence that it is an AI assistant, its name and on whose behalf it calls, and never pretends to be human. By default it also mentions that the person can ask not to be called again.
+- Someone who says they don't want to be called again is put on the do-not-call list at once and never called again by any run.
+- Calls go out only within the calling hours (default Monday to Friday 09:00 to 20:00), one at a time, with a pause between calls and a maximum per hour (default 20). People who don't answer are tried up to 3 times, an hour apart.
+- Only numbers in the phonebook are called, each call has a maximum length (5 minutes by default), and the AI does not get the schedule tools on these calls.
+- The AI doesn't pressure people, makes no promises beyond the mission's background, and never asks for passwords or bank details.
+
+In the Netherlands, sales calls to consumers need their prior consent (or, for some organisations, a recent customer relationship); the caller must say who they are and why they call, and that the person can object. See the [ACM's telemarketing rules](https://www.acm.nl/nl/onderwerpen/verkoopmethode/consumentenregels/specifieke-regels-voor-telemarketing/). Use Robot Dial for people who expect your call.
 
 ## Outbound calls and webhooks
 

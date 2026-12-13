@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Robot Dial{% endblock %}
+{% block content %}
+<h1>Robot Dial</h1>
+<p>Give the AI a <strong>mission</strong>, choose people from the <strong>phonebook</strong>, and it calls them one by one through your SIP account to try to achieve it. Every call and its outcome is recorded.</p>
+{% if not trunk_ok %}<div class="flash error">Robot Dial calls go out through your SIP account, which is not set up yet. Fill it in on the <a href="/speeddial">Speed dial</a> page.</div>{% endif %}
+
+<section class="card">
+  <h2>Runs {% if dialer_status %}<span class="pill warn">{{ dialer_status }}</span>{% endif %}</h2>
+  {% if runs %}
+  <table class="list">
+    <thead><tr><th>Run</th><th>Mission</th><th>Status</th><th>Progress</th><th>Achieved</th><th></th></tr></thead>
+    <tbody>
+    {% for r in runs %}
+    <tr>
+      <td>{{ r.name }}<br><span class="muted small">{{ r.created|fmt_time }}</span></td>
+      <td>{{ r.mission.name }}</td>
+      <td><span class="pill {{ 'ok' if r.status == 'running' else 'warn' if r.status == 'paused' else '' }}">{{ r.status }}</span></td>
+      <td>{{ r.counts.total - r.counts.open }} / {{ r.counts.total }} done</td>
+      <td>{{ r.counts.success }}</td>
+      <td><a href="/robot/runs/{{ r.id }}">open</a></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">No runs yet.</p>{% endif %}
+  <div class="actions">
+    <a class="button" href="/robot/runs/new">Start calling</a>
+    {% if runs|selectattr('status', 'equalto', 'running')|list %}
+    <form method="post" action="/robot/stop" class="inline" onsubmit="return confirm('Pause every run and hang up Robot Dial calls in progress?')"><button class="danger">Stop all calling</button></form>
+    {% endif %}
+  </div>
+</section>
+
+<div class="grid">
+<section class="card">
+  <h2>Missions</h2>
+  {% if missions %}
+  <table class="list">
+    <thead><tr><th>Mission</th><th>Language</th><th>AI</th><th></th></tr></thead>
+    <tbody>
+    {% for m in missions %}
+    <tr>
+      <td>{{ m.name }}<br><span class="muted small">{{ m.config.goal|truncate(70) }}</span></td>
+      <td>{{ languages.get(m.config.language, m.config.language) }}</td>
+      <td class="small">{{ (profiles.get(m.config.profile_id) or {}).get('name', '—') }}{% if m.config.model %}<br>{{ m.config.model }}{% endif %}</td>
+      <td class="nowrap"><a href="/robot/missions/{{ m.id }}">edit</a> · <a href="/robot/runs/new?mission={{ m.id }}">call</a></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">No missions yet. A mission says what the AI should achieve, for example "confirm Thursday's appointment" or "ask whether they're coming to the party on 20 December".</p>{% endif %}
+  <p><a class="button" href="/robot/missions/new">Add a mission</a></p>
+</section>
+
+<section class="card">
+  <h2>Phonebook</h2>
+  <p>{{ contacts|length }} contact(s){% set dnc = contacts|selectattr('do_not_call')|list %}{% if dnc %}, {{ dnc|length }} on the do-not-call list{% endif %}.</p>
+  <p class="help">Robot Dial only calls numbers in this phonebook.</p>
+  <p><a class="button" href="/robot/phonebook">Open the phonebook</a></p>
+</section>
+</div>
+
+<section class="card">
+  <h2>Calling rules</h2>
+  <p class="help">These safeguards apply to every run. The AI always says first that it is an AI assistant and on whose behalf it calls, and anyone who says they don't want to be called again goes on the do-not-call list.</p>
+  <form method="post" action="/robot/rules">
+    {% set chosen = (rules.days or '').split(',') %}
+    <div class="days">
+      {% for d in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}
+        <label class="check"><input type="checkbox" name="days" value="{{ loop.index0 }}" {{ 'checked' if loop.index0|string in chosen }}> {{ d }}</label>
+      {% endfor %}
+    </div>
+    <div class="row">
+      <label>Call from <input type="time" name="start" value="{{ rules.start }}"></label>
+      <label>Until <input type="time" name="end" value="{{ rules.end }}"></label>
+      <label>Max calls per hour <input type="number" name="max_per_hour" value="{{ rules.max_per_hour }}" min="1" max="120"></label>
+      <label>Pause between calls (s) <input type="number" name="pause_seconds" value="{{ rules.pause_seconds }}" min="5"></label>
+    </div>
+    <div class="row">
+      <label>Tries per person <input type="number" name="max_attempts" value="{{ rules.max_attempts }}" min="1" max="10"></label>
+      <label>Wait before trying again (min) <input type="number" name="retry_minutes" value="{{ rules.retry_minutes }}" min="5"></label>
+      <label>Let it ring for (s) <input type="number" name="ring_seconds" value="{{ rules.ring_seconds }}" min="10" max="90"></label>
+    </div>
+    <p class="help">Robot Dial makes one call at a time. Now: {{ hours }}, server time.</p>
+    <button>Save calling rules</button>
+  </form>
+  <p class="help" style="margin-top:1rem">In the Netherlands you may only make sales calls to consumers who gave permission (or, for a few kinds of organisation, recent customers), and you must say who you are, why you call, and that they can object. Use Robot Dial for people who expect your call. See <a href="https://www.acm.nl/nl/onderwerpen/verkoopmethode/consumentenregels/specifieke-regels-voor-telemarketing/" rel="noopener" target="_blank">the ACM's telemarketing rules</a>.</p>
+</section>
+{% endblock %}
+{% block scripts %}<script>pollVersion();</script>{% endblock %}

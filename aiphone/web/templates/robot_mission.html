@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ m.name or 'New mission' }}{% endblock %}
+{% block content %}
+<h1>{{ m.name or 'New mission' }}</h1>
+<form method="post" action="/robot/missions/{{ m.id or 'new' }}">
+<section class="card">
+  <h2>Mission</h2>
+  <label>Name <input name="name" value="{{ m.name }}" required placeholder="e.g. Confirm appointments"></label>
+  <label>Goal: what should the AI achieve?
+    <textarea name="goal" rows="3" required placeholder="e.g. Confirm that the person can make their appointment on Thursday 18 December at 10:00, or find a new time that suits them.">{{ c.goal }}</textarea></label>
+  <label>Background the AI may use and share
+    <textarea name="background" rows="4" placeholder="e.g. Appointments are at Main Street 12, Utrecht. Free alternative slots: Friday 9:00 and 14:00, Monday 11:00.">{{ c.background }}</textarea></label>
+  <p class="help">The AI only promises or agrees what you write here.</p>
+  <div class="row">
+    <label>Achieved when
+      <textarea name="success" rows="2" placeholder="e.g. They confirm the time or choose a new slot.">{{ c.success }}</textarea></label>
+    <label>Information to collect
+      <textarea name="collect" rows="2" placeholder="e.g. confirmed (yes/no), new time, remarks">{{ c.collect }}</textarea></label>
+  </div>
+  <p class="help">Collected answers appear per person in the run results and in the CSV download.</p>
+</section>
+
+<section class="card">
+  <h2>Dial settings</h2>
+  <div class="row">
+    <label>The AI calls itself <input name="caller_name" value="{{ c.caller_name }}" placeholder="e.g. Sam"></label>
+    <label>Calling on behalf of <input name="on_behalf_of" value="{{ c.on_behalf_of }}" required placeholder="e.g. Richard of Anykey"></label>
+  </div>
+  <div class="row">
+    <label>Language <select name="language">{% for code, name in languages.items() %}<option value="{{ code }}" {{ 'selected' if code == c.language }}>{{ name }}</option>{% endfor %}</select></label>
+    <label>Style <input name="style" value="{{ c.style }}" list="dl_styles"></label>
+    <datalist id="dl_styles">{% for s in styles %}<option value="{{ s }}">{% endfor %}</datalist>
+  </div>
+  <div class="row">
+    <label>AI profile (provider, voice, API keys)
+      <select name="profile_id" id="profile">{% for p in profiles %}<option value="{{ p.id }}" data-provider="{{ p.provider }}" {{ 'selected' if p.id == c.profile_id }}>{{ p.name }} ({{ p.config.model or p.provider }})</option>{% endfor %}</select></label>
+    <label>Model <input name="model" value="{{ c.model }}" list="dl_models" placeholder="the profile's model"></label>
+    <datalist id="dl_models">{% for prov, opts in models.items() %}{% for o in opts %}<option value="{{ o }}">{% endfor %}{% endfor %}</datalist>
+  </div>
+  <div class="row">
+    <label>Voice <input name="voice" value="{{ c.voice }}" placeholder="the profile's voice"></label>
+    <label>Max call length (minutes) <input type="number" name="max_minutes" value="{{ c.max_minutes }}" min="1" max="30" step="0.5"></label>
+  </div>
+  <p class="help">Leave model and voice empty to use the profile's. For a Claude profile, pick a voice that speaks the chosen language: Deepgram Aura-2 voices end in the language code, e.g. <code>…-nl</code> for Dutch (see Deepgram's voice list), or use ElevenLabs or OpenAI voices, which speak many languages. ChatGPT (Realtime) voices speak every language.</p>
+  <label class="check"><input type="checkbox" name="allow_web_search" {{ 'checked' if c.allow_web_search }}> Let the AI search the web during these calls</label>
+  <label class="check"><input type="checkbox" name="mention_opt_out" {{ 'checked' if c.mention_opt_out }}> Mention at the start that they can ask not to be called again (required for sales calls in the Netherlands)</label>
+  <p class="help">Always on, whatever you choose: the AI says first that it is an AI assistant and on whose behalf it calls, never pretends to be human, doesn't push, never asks for passwords or bank details, and puts people who don't want to be called again on the do-not-call list.</p>
+</section>
+<div class="actions"><button>Save</button>{% if m.id %} <a class="button" href="/robot/runs/new?mission={{ m.id }}">Start calling with this mission</a> <a href="/robot/missions/{{ m.id }}/prompt" target="_blank">preview the AI's instructions</a>{% endif %} <a href="/robot">Back</a></div>
+</form>
+{% if m.id %}
+<p><a class="button secondary" href="/robot/missions/new?copy={{ m.id }}">Copy this mission</a></p>
+<form method="post" action="/robot/missions/{{ m.id }}/delete" onsubmit="return confirm('Delete this mission?')"><button class="danger">Delete mission</button></form>
+{% endif %}
+{% endblock %}

@@ -72,6 +72,8 @@ class CallSession:
         self.silence_timeout = int(settings.get("silence_timeout") or 0)
         self.log_transcripts = bool(settings.get("log_transcripts", True))
         self.output_gain_db = float(info.profile["config"].get("output_gain_db", 0) or 0)
+        if info.request and info.request.get("max_seconds"):
+            self.max_seconds = min(self.max_seconds or 10**9, int(info.request["max_seconds"]))
 
     # ------------------------------------------------------------ public API
     @property
@@ -86,6 +88,8 @@ class CallSession:
         req = self.info.request
         if req:
             text = (req.get("text") or "").strip()
+            if req.get("mode") == "mission":
+                return Opening("prompt", text)
             if req.get("mode") == "message":
                 return Opening("say", text, hangup_after=not req.get("allow_reply", False))
             return Opening("prompt", text or "Start a friendly conversation.")

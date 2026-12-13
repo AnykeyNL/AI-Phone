@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ c.name or 'New contact' }}{% endblock %}
+{% block content %}
+<h1>{{ c.name or 'New contact' }}</h1>
+<form method="post" action="/robot/phonebook/{{ c.id or 'new' }}" class="card">
+  <div class="row">
+    <label>Name <input name="name" value="{{ c.name }}" required></label>
+    <label>Phone number <input name="number" value="{{ c.number }}" required inputmode="tel" placeholder="e.g. 0612345678"></label>
+    <label>Company <input name="company" value="{{ c.company }}"></label>
+  </div>
+  <label>Notes for the AI <textarea name="notes" rows="3" placeholder="e.g. Prefers to be called by first name. Appointment on Thursday at 10:00.">{{ c.notes }}</textarea></label>
+  <p class="help">The AI reads these notes before calling this person.</p>
+  <label class="check"><input type="checkbox" name="do_not_call" {{ 'checked' if c.do_not_call }}> Do not call (set automatically when the person asks not to be called again)</label>
+  <div class="actions"><button>Save</button> <a href="/robot/phonebook">Back</a></div>
+</form>
+{% if history %}
+<section class="card">
+  <h2>Robot Dial history</h2>
+  <table class="list">
+    <thead><tr><th>Run</th><th>Status</th><th>Outcome</th><th>Summary</th></tr></thead>
+    <tbody>{% for t in history %}<tr><td><a href="/robot/runs/{{ t.run_id }}">{{ t.run_name }}</a></td><td>{{ t.status }}</td><td>{{ outcomes.get(t.outcome, '') }}</td><td class="small">{{ t.summary or '' }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+{% if c.id %}
+<form method="post" action="/robot/phonebook/{{ c.id }}/delete" onsubmit="return confirm('Delete this contact?')"><button class="danger">Delete contact</button></form>
+{% endif %}
+{% endblock %}
