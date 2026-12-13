@@ -392,7 +392,8 @@ def opening_text(m: dict[str, Any], c: dict[str, Any]) -> str:
             f"and give the reason for the call: {m.get('goal')}")
 
 
-def config_overrides(m: dict[str, Any], provider: str) -> dict[str, Any]:
+def config_overrides(m: dict[str, Any], provider: str,
+                     profile: dict[str, Any] | None = None) -> dict[str, Any]:
     """Profile settings that the mission changes for its calls."""
     over: dict[str, Any] = {
         "greeting": "",
@@ -409,6 +410,11 @@ def config_overrides(m: dict[str, Any], provider: str) -> dict[str, Any]:
             over["language"] = m["language"]
         if voice:
             over["tts_voice"] = voice
+        elif profile and voice_kind(profile) == "deepgram":
+            # A Deepgram voice only speaks its own language: pick one that fits.
+            fit = deepgram_default(m.get("language") or "en", profile_voice(profile))
+            if fit and fit != profile_voice(profile):
+                over["tts_voice"] = fit
     elif provider == "openai_realtime" and voice:
         # OpenAI only accepts its voice names in lower case ("marin", not "Marin");
         # an unknown voice would make the whole call fail, so it is left out.
@@ -418,6 +424,135 @@ def config_overrides(m: dict[str, Any], provider: str) -> dict[str, Any]:
         if voice.lower() in options:
             over["voice"] = voice.lower()
     return over
+
+
+# ------------------------------------------------------------------ voices
+# Deepgram Aura-2 voices per language (developers.deepgram.com/docs/tts-models).
+_DG = {
+    "nl": "beatrix:F daphne:F cornelia:F sander:M hestia:F lars:M roman:M rhea:F leda:F",
+    "de": "elara:F aurelia:F lara:F julius:M fabian:M kara:F viktoria:F",
+    "fr": "agathe:F hector:M",
+    "es": ("sirio:M nestor:M carina:F celeste:F alvaro:M diana:F aquila:M selena:F "
+           "estrella:F javier:M agustina:F antonia:F gloria:F luciano:M olivia:F silvia:F "
+           "valerio:M"),
+    "it": "melia:F elio:M flavio:M maia:F cinzia:F cesare:M livia:F dionisio:M demetra:F",
+    "en": ("amalthea:F andromeda:F apollo:M arcas:M aries:M asteria:F athena:F atlas:M "
+           "aurora:F callista:F cora:F cordelia:F delia:F draco:M electra:F harmonia:F "
+           "helena:F hera:F hermes:M hyperion:M iris:F janus:F juno:F jupiter:M luna:F "
+           "mars:M minerva:F neptune:M odysseus:M ophelia:F orion:M orpheus:M pandora:F "
+           "phoebe:F pluto:M saturn:M selene:F thalia:F theia:F vesta:F zeus:M"),
+}
+DEEPGRAM_VOICES = {
+    lang: [(f"aura-2-{n}-{lang}", f"{n.capitalize()} ({'female' if g == 'F' else 'male'})")
+           for n, g in (x.split(":") for x in names.split())]
+    for lang, names in _DG.items()
+}
+OPENAI_TTS_VOICES = ["marin", "cedar", "alloy", "ash", "ballad", "coral", "echo", "fable",
+                     "nova", "onyx", "sage", "shimmer", "verse"]
+_elevenlabs_cache: dict[str, tuple[float, list[tuple[str, str]]]] = {}
+
+
+def _lang(code: str) -> str:
+    return (code or "en").split("-")[0].lower()
+
+
+def voice_kind(profile: dict[str, Any] | None) -> str:
+    """Which voice list applies: realtime, deepgram, elevenlabs, openai_tts or ''."""
+    if not profile:
+        return ""
+    if profile["provider"] == "openai_realtime":
+        return "realtime"
+    if profile["provider"] == "claude_pipeline":
+        return {"deepgram": "deepgram", "elevenlabs": "elevenlabs",
+                "openai": "openai_tts"}.get(profile["config"].get("tts_provider") or "deepgram",
+                                            "deepgram")
+    return ""
+
+
+def profile_voice(profile: dict[str, Any] | None) -> str:
+    if not profile:
+        return ""
+    if profile["provider"] == "openai_realtime":
+        return profile["config"].get("voice") or "marin"
+    return profile["config"].get("tts_voice") or ""
+
+
+def deepgram_default(language: str, current: str = "") -> str:
+    """A Deepgram voice for the language: ``current`` if it fits, else the first."""
+    voices = DEEPGRAM_VOICES.get(_lang(language))
+    if not voices:
+        return current
+    if current.endswith(f"-{_lang(language)}"):
+        return current
+    return voices[0][0]
+
+
+async def elevenlabs_voices(api_key: str) -> list[tuple[str, str]]:
+    """The voices in the ElevenLabs account (cached for 10 minutes)."""
+    if not api_key:
+        return []
+    hit = _elevenlabs_cache.get(api_key)
+    if hit and time.time() - hit[0] < 600:
+        return hit[1]
+    import httpx
+    async with httpx.AsyncClient(timeout=8) as client:
+        r = await client.get("https://api.elevenlabs.io/v1/voices",
+                             headers={"xi-api-key": api_key})
+        r.raise_for_status()
+        data = r.json()
+    voices = sorted(((v["voice_id"], v.get("name") or v["voice_id"])
+                     for v in data.get("voices", []) if v.get("voice_id")),
+                    key=lambda v: v[1].lower())
+    _elevenlabs_cache[api_key] = (time.time(), voices)
+    return voices
+
+
+async def voice_options(profile: dict[str, Any] | None, language: str,
+                        settings: dict[str, Any]) -> dict[str, Any]:
+    """The voices a mission can choose for this profile and language.
+
+    Returns {"options": [(value, label)], "note": str}. The first option, value
+    "", means the profile's own voice (or, for a Deepgram voice in another
+    language, the first voice in the mission's language)."""
+    from .providers import PROVIDERS
+    kind = voice_kind(profile)
+    own = profile_voice(profile)
+    note = ""
+    if kind == "realtime":
+        voices = next(f["options"] for f in PROVIDERS["openai_realtime"]["fields"]
+                      if f["key"] == "voice")
+        opts = [(v, v.capitalize()) for v in voices]
+        note = "ChatGPT voices speak every language."
+    elif kind == "deepgram":
+        lang = _lang(language)
+        opts = list(DEEPGRAM_VOICES.get(lang, []))
+        if not opts:
+            opts = [(v, f"{label}, English") for v, label in DEEPGRAM_VOICES["en"]]
+            note = f"Deepgram has no {language_name(lang)} voices; choose ElevenLabs or OpenAI " \
+                   "speech in the AI profile for this language."
+        if own and not own.endswith(f"-{lang}") and opts:
+            own_label = f"{deepgram_default(lang, own)} ({language_name(lang)})"
+            return {"options": [("", f"Automatic: {own_label}")] + opts,
+                    "note": note or f"The profile's voice {own} doesn't speak "
+                                    f"{language_name(lang)}, so a {language_name(lang)} voice "
+                                    "is used."}
+    elif kind == "openai_tts":
+        opts = [(v, v.capitalize()) for v in OPENAI_TTS_VOICES]
+        note = "OpenAI voices speak every language."
+    elif kind == "elevenlabs":
+        try:
+            opts = await elevenlabs_voices(settings.get("elevenlabs_api_key") or "")
+            note = "Voices from your ElevenLabs account; multilingual voices speak every language."
+        except Exception as exc:  # noqa: BLE001
+            opts = []
+            note = f"Could not load your ElevenLabs voices ({exc})."
+        if not opts:
+            note = note or "Add your ElevenLabs API key on the Settings page to choose a voice."
+    else:
+        opts = []
+    label = dict(opts).get(own, own)
+    return {"options": [("", f"Profile's voice ({label})" if own else "Profile's voice")] + opts,
+            "note": note}
 
 
 # ------------------------------------------------------------- call tools
@@ -646,7 +781,7 @@ class RobotDialer:
             "mode": "mission",
             "text": opening_text(m, c),
             "instructions": build_instructions(m, c),
-            "config": config_overrides(m, provider),
+            "config": config_overrides(m, provider, profile),
             "max_seconds": max(60, int(float(m.get("max_minutes") or 5) * 60)),
             "ring_seconds": int(rules.get("ring_seconds") or 30),
             "retries": 0,

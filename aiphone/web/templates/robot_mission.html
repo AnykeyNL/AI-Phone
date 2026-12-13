@@ -27,22 +27,21 @@
     <label>Calling on behalf of <input name="on_behalf_of" value="{{ c.on_behalf_of }}" required placeholder="e.g. Richard of Anykey"></label>
   </div>
   <div class="row">
-    <label>Language <select name="language">{% for code, name in languages.items() %}<option value="{{ code }}" {{ 'selected' if code == c.language }}>{{ name }}</option>{% endfor %}</select></label>
+    <label>Language <select name="language" id="language">{% for code, name in languages.items() %}<option value="{{ code }}" {{ 'selected' if code == c.language }}>{{ name }}</option>{% endfor %}</select></label>
     <label>Style <input name="style" value="{{ c.style }}" list="dl_styles"></label>
     <datalist id="dl_styles">{% for s in styles %}<option value="{{ s }}">{% endfor %}</datalist>
   </div>
   <div class="row">
     <label>AI profile (provider, voice, API keys)
       <select name="profile_id" id="profile">{% for p in profiles %}<option value="{{ p.id }}" data-provider="{{ p.provider }}" {{ 'selected' if p.id == c.profile_id }}>{{ p.name }} ({{ p.config.model or p.provider }})</option>{% endfor %}</select></label>
-    <label>Model <input name="model" value="{{ c.model }}" list="dl_models" placeholder="the profile's model"></label>
-    <datalist id="dl_models">{% for prov, opts in models.items() %}{% for o in opts %}<option value="{{ o }}">{% endfor %}{% endfor %}</datalist>
+    <label>Model <select name="model" id="model">{% for v, label in models %}<option value="{{ v }}" {{ 'selected' if v == (c.model or '') }}>{{ label }}</option>{% endfor %}</select></label>
   </div>
   <div class="row">
-    <label>Voice <input name="voice" value="{{ c.voice }}" placeholder="the profile's voice" list="dl_voices" autocapitalize="off"></label>
-    <datalist id="dl_voices">{% for v in openai_voices %}<option value="{{ v }}">{% endfor %}</datalist>
+    <label>Voice <select name="voice" id="voice">{% for v, label in voices.options %}<option value="{{ v }}" {{ 'selected' if v == (c.voice or '') }}>{{ label }}</option>{% endfor %}</select></label>
     <label>Max call length (minutes) <input type="number" name="max_minutes" value="{{ c.max_minutes }}" min="1" max="30" step="0.5"></label>
   </div>
-  <p class="help">Leave model and voice empty to use the profile's. For a Claude profile, pick a voice that speaks the chosen language: Deepgram Aura-2 voices end in the language code, e.g. <code>…-nl</code> for Dutch (see Deepgram's voice list), or use ElevenLabs or OpenAI voices, which speak many languages. ChatGPT (Realtime) voices speak every language: {{ openai_voices|join(', ') }} (lower case).</p>
+  <p class="help" id="voice-note">{{ voices.note }}</p>
+  <p class="help">The model and voice lists follow the AI profile (and, for Claude, its text-to-speech service) and the language.</p>
   <label class="check"><input type="checkbox" name="allow_web_search" {{ 'checked' if c.allow_web_search }}> Let the AI search the web during these calls</label>
   <label class="check"><input type="checkbox" name="mention_opt_out" {{ 'checked' if c.mention_opt_out }}> Mention at the start that they can ask not to be called again (required for sales calls in the Netherlands)</label>
   <p class="help">Always on, whatever you choose: the AI says first that it is an AI assistant and on whose behalf it calls, never pretends to be human, doesn't push, never asks for passwords or bank details, and puts people who don't want to be called again on the do-not-call list.</p>
@@ -54,3 +53,4 @@
 <form method="post" action="/robot/missions/{{ m.id }}/delete" onsubmit="return confirm('Delete this mission?')"><button class="danger">Delete mission</button></form>
 {% endif %}
 {% endblock %}
+{% block scripts %}<script>voicePicker();</script>{% endblock %}

@@ -167,3 +167,42 @@ function pollVersion() {
 function checkAll(box, name) {
   document.querySelectorAll('input[name="' + name + '"]:not(:disabled)').forEach(c => c.checked = box.checked);
 }
+
+// Robot Dial mission form: the voice list follows the AI profile and language.
+function voicePicker() {
+  const profile = document.getElementById('profile');
+  const language = document.getElementById('language');
+  const voice = document.getElementById('voice');
+  const note = document.getElementById('voice-note');
+  if (!profile || !language || !voice) return;
+  const refresh = async () => {
+    try {
+      const q = new URLSearchParams({profile_id: profile.value, language: language.value});
+      const r = await fetch('/robot/voices?' + q, {cache: 'no-store'});
+      if (!r.ok) return;
+      const j = await r.json();
+      const keep = voice.value;
+      voice.innerHTML = '';
+      for (const o of j.options) {
+        const el = document.createElement('option');
+        el.value = o.value; el.textContent = o.label;
+        if (o.value === keep) el.selected = true;
+        voice.appendChild(el);
+      }
+      if (note) note.textContent = j.note || '';
+      const model = document.getElementById('model');
+      if (model && j.models) {
+        const keepModel = model.value;
+        model.innerHTML = '';
+        for (const o of j.models) {
+          const el = document.createElement('option');
+          el.value = o.value; el.textContent = o.label;
+          if (o.value === keepModel) el.selected = true;
+          model.appendChild(el);
+        }
+      }
+    } catch (e) { /* ignore */ }
+  };
+  profile.addEventListener('change', refresh);
+  language.addEventListener('change', refresh);
+}

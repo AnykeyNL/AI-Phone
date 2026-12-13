@@ -293,3 +293,42 @@ def test_refused_session_settings_end_the_call(tmp_path):
         "type": "invalid_request_error", "code": "invalid_value",
         "message": "Invalid value: 'Marin'.", "param": "session.audio.output.voice"}}))
     assert hung and "Marin" in hung[0]
+
+
+def test_voice_and_model_lists_follow_profile_and_language(tmp_path, monkeypatch):
+    monkeypatch.setenv("AIPHONE_ASTERISK_DIR", str(tmp_path / "ast"))
+    from fastapi.testclient import TestClient
+    from aiphone.scheduler import Scheduler
+    from aiphone.web.app import create_app, hash_password
+    db = make_db(tmp_path)
+    claude, gpt = db.profile_by_extension("1"), db.profile_by_extension("2")
+    nl = asyncio.run(robotdial.voice_options(claude, "nl", {}))
+    values = [v for v, _ in nl["options"]]
+    assert values[0] == "" and "aura-2-beatrix-nl" in values and "aura-2-thalia-en" not in values
+    assert "Automatic" in nl["options"][0][1]  # profile voice is English
+    rt = [v for v, _ in asyncio.run(robotdial.voice_options(gpt, "nl", {}))["options"]]
+    assert "marin" in rt and "Marin" not in rt
+    # No voice chosen: a Dutch Deepgram voice is used for a Dutch mission.
+    over = robotdial.config_overrides({"language": "nl"}, "claude_pipeline", claude)
+    assert over["tts_voice"] == "aura-2-beatrix-nl"
+    assert "tts_voice" not in robotdial.config_overrides({"language": "en"}, "claude_pipeline",
+                                                         claude)
+
+    db.set("admin_password_hash", hash_password("password1"))
+    m = CallManager(db)
+    c = TestClient(create_app(db, m, Scheduler(db, m)))
+    c.post("/login", data={"password": "password1"})
+    j = c.get(f"/robot/voices?profile_id={gpt['id']}&language=nl").json()
+    assert {"value": "cedar", "label": "Cedar"} in j["options"]
+    assert any(o["value"] == "gpt-realtime-mini" for o in j["models"])
+    base = {"name": "M", "goal": "g", "on_behalf_of": "R", "language": "nl",
+            "profile_id": str(gpt["id"]), "max_minutes": "5"}
+    c.post("/robot/missions/new", data={**base, "voice": "Marin", "model": "claude-opus-5-5"})
+    cfg = robotdial.missions(db)[0]["config"]
+    assert cfg["voice"] == "" and cfg["model"] == ""
+    c.post(f"/robot/missions/{robotdial.missions(db)[0]['id']}",
+           data={**base, "voice": "cedar", "model": "gpt-realtime-mini"})
+    cfg = robotdial.missions(db)[0]["config"]
+    assert (cfg["voice"], cfg["model"]) == ("cedar", "gpt-realtime-mini")
+    page = c.get(f"/robot/missions/{robotdial.missions(db)[0]['id']}").text
+    assert '<option value="cedar" selected>' in page and "voicePicker()" in page
