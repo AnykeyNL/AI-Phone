@@ -9,7 +9,9 @@
     <tr><th>Line</th><td>{{ c.line }}</td></tr>
     <tr><th>Started</th><td>{{ c.started|fmt_time }}</td></tr>
     <tr><th>Duration</th><td>{{ fmt_duration(c.answered, c.ended) if c.answered else '' }}</td></tr>
-    {% if c.request %}<tr><th>Request</th><td>{{ c.request.mode }}: {{ c.request.text }}</td></tr>{% endif %}
+    {% if c.request and c.request.robot %}
+    <tr><th>Mission</th><td>{% if c.request.robot.run_id %}<a href="/robot/runs/{{ c.request.robot.run_id }}">{{ c.request.robot.mission }}</a>{% else %}{{ c.request.robot.mission }}{% endif %}{% if c.request.robot.goal %}: {{ c.request.robot.goal }}{% endif %}</td></tr>
+    {% elif c.request %}<tr><th>Request</th><td>{{ c.request.mode }}: {{ c.request.text }}</td></tr>{% endif %}
   </table>
   {% if live and can_hangup %}<form method="post" action="/calls/{{ c.uuid }}/hangup"><button class="danger">Hang up</button></form>{% endif %}
 </section>
