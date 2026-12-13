@@ -44,7 +44,7 @@
   <p class="help">The model and voice lists follow the AI profile (and, for Claude, its text-to-speech service) and the language.</p>
   <label class="check"><input type="checkbox" name="allow_web_search" {{ 'checked' if c.allow_web_search }}> Let the AI search the web during these calls</label>
   <label class="check"><input type="checkbox" name="mention_opt_out" {{ 'checked' if c.mention_opt_out }}> Mention at the start that they can ask not to be called again (required for sales calls in the Netherlands)</label>
-  <p class="help">Always on, whatever you choose: the AI says first that it is an AI assistant and on whose behalf it calls, never pretends to be human, doesn't push, never asks for passwords or bank details, and puts people who don't want to be called again on the do-not-call list.</p>
+  <p class="help">Always on, whatever you choose: the AI introduces itself in one casual phrase as your digital assistant ("Hoi Jan, met Wendy, de digitale assistent van …"), never claims to be human and answers honestly if asked, doesn't push, never asks for passwords or bank details, and puts people who don't want to be called again on the do-not-call list.</p>
 </section>
 <div class="actions"><button>Save</button>{% if m.id %} <a class="button" href="/robot/runs/new?mission={{ m.id }}">Start calling with this mission</a> <a href="/robot/missions/{{ m.id }}/prompt" target="_blank">preview the AI's instructions</a>{% endif %} <a href="/robot">Back</a></div>
 </form>

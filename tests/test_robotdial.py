@@ -58,10 +58,10 @@ def test_prompt_has_the_safeguards():
          "on_behalf_of": "Richard", "caller_name": "Sam", "language": "nl"}
     text = robotdial.build_instructions(m, {"name": "Jan", "company": "Bakkerij",
                                             "notes": "Prefers mornings"})
-    assert "You are Sam, an AI assistant making a phone call on behalf of Richard" in text
+    assert "You are Sam, a digital (AI) assistant making a phone call on behalf of Richard" in text
+    assert "de digitale assistent van Richard" in text and "Never claim" in text
     assert "You are calling Jan (Bakkerij)" in text and "Prefers mornings" in text
     assert "Speak Dutch" in text
-    assert "Never pretend to be a human" in text
     assert "opt_out" in text and "report_outcome" in text
     assert "do not want to be called again" in text  # opening mentions opt-out
     m["mention_opt_out"] = False
@@ -208,7 +208,7 @@ def test_providers_get_mission_tools_and_prompt(tmp_path):
                                                           "openai_api_key": "x"})
     session.config = info.profile["config"]
     opening = CallSession.opening(session)
-    assert opening.kind == "prompt" and "AI assistant" in opening.text
+    assert opening.kind == "prompt" and "digital assistant of Richard of Anykey" in opening.text
 
     claude = ClaudePipelineProvider(session)
     names = [t["name"] for t in claude._tools()]
